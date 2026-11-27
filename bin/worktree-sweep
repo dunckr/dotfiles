@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Removes every worktree under the given roots that no live Herdr terminal is
+# in, through worktree-remove (so only clean ones made by worktree-new go).
+# For worktrees left behind by spaces closed before the chrome mod cleaned up.
+#
+#   worktree-sweep [-n] [root...]
+#
+# Roots default to ~/.herdr/worktrees; add a repo's $WORKTREE_DIR (e.g.
+# ~/legend/.worktrees) to sweep that too. -n lists what it would do.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:$PATH"
+
+dry=false
+if [[ "${1:-}" == -n ]]; then dry=true; shift; fi
+(($#)) || set -- "$HOME/.herdr/worktrees"
+
+open="$(hc ls --json | jq -r '.terminals[] | select(.state == "live") | .cwd // empty')"
+[[ -n "$open" ]] || { echo "worktree-sweep: hc lists no live terminals, stopping" >&2; exit 1; }
+
+before="$(df -k "$HOME" | awk 'NR==2 {print $4}')"
+for root in "$@"; do
+  for wt in "$root"/*/*/; do
+    wt="${wt%/}"
+    [[ -e "$wt/.git" ]] || continue
+    if grep -qxF -e "$wt" <<<"$open" || grep -qF -e "$wt/" <<<"$open"; then
+      echo "open     $wt"
+      continue
+    fi
+    if $dry; then
+      echo "would    $wt"
+      continue
+    fi
+    code=0
+    out="$("$(dirname "$0")/worktree-remove" "$wt" 2>&1)" || code=$?
+    case $code in
+      0) echo "removed  $wt" ;;
+      3) echo "not ours $wt" ;;
+      *) echo "kept     $wt (${out##*$'\n'})" ;;
+    esac
+  done
+done
+$dry || echo "freed $(((($(df -k "$HOME" | awk 'NR==2 {print $4}') - before)) / 1024)) MB"

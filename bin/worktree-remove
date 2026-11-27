@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Deletes a worktree that worktree-new made, to free disk once its space is
+# closed. The chrome mod calls it when a space goes away.
+#
+#   worktree-remove <folder>
+#
+# Only touches linked worktrees under worktree-new's root. Uses plain
+# `git worktree remove`, which refuses if there are uncommitted or untracked
+# files, or while a process is working in it; ignored files (node_modules,
+# builds) go. The branch is deleted too
+# when it has no commits beyond origin's default branch, else kept.
+#
+# Exits 0 when removed, 3 when skipped (not ours), 1 when git refused.
+set -euo pipefail
+export PATH="/opt/homebrew/bin:$PATH" # Herdr's PATH may lack Homebrew
+
+[[ -d "$1" ]] || exit 3
+top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || exit 3
+common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"
+main="${common%/}"
+main="${main%/.git}"
+[[ "$top" == "$main" ]] && exit 3
+repo="$(basename "$main")"
+
+dir=""
+command -v direnv >/dev/null && dir="$(direnv exec "$main" printenv WORKTREE_DIR 2>/dev/null || true)"
+root="${dir:-$HOME/.herdr/worktrees}/$repo"
+[[ "$top" == "$root"/* ]] || exit 3
+
+# A process working in it (a dev server started outside Herdr, say) means it's
+# in use. Waits a little first: the closed space's own shells may still be exiting.
+# (lsof's output is captured first: grep -q quitting early would SIGPIPE it,
+# and pipefail would then read a match as no match.)
+busy() { grep -qE "^n$top(/|$)" <<<"$(lsof -a -d cwd -Fn 2>/dev/null)"; }
+for _ in 1 2 3 4 5; do busy || break; sleep 1; done
+if busy; then
+  echo "a running process is in $top" >&2
+  exit 1
+fi
+
+branch="$(git -C "$top" branch --show-current)"
+git -C "$main" worktree remove "$top" || exit 1
+
+if [[ -n "$branch" ]]; then
+  base="$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  if git -C "$main" rev-parse --verify --quiet "$base" >/dev/null &&
+    [[ -z "$(git -C "$main" rev-list -n1 "$base..$branch" 2>/dev/null)" ]]; then
+    git -C "$main" branch -D --quiet "$branch"
+  fi
+fi
+echo "removed $top"
