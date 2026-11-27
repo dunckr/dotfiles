@@ -83,7 +83,7 @@ async function openSpace(folder) {
   // Named after the repo: left unnamed, Herdr would call it by its branch.
   run("space.new", { folder: wt.folder, name: wt.name, machine: "", argv: ["claude"] });
   const space = spaces().find((s) => !before.has(s.id))?.id;
-  run("tab.new", { space, name: "setup", folder: wt.folder, argv: [`${bin}/worktree-setup`, wt.main], focus: false });
+  run("tab.new", { space, name: "setup", folder: wt.folder, argv: [`${bin}/worktree-setup`, "--close", wt.main], focus: false });
 }
 
 export default class NewSpace extends View {

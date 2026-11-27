@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Makes a fresh git worktree ready to work in. worktree-new runs it with
 # --env-only; Herdr's new-space mods then run it in full in a background
-# "setup" tab. It also works by hand from inside a worktree.
+# "setup" tab with --close. It also works by hand from inside a worktree.
 #
-#   worktree-setup [--env-only] [main-checkout]
+#   worktree-setup [--env-only] [--close] [main-checkout]
 #
 # 1. Copies the main checkout's ignored local config (.env*, .envrc,
 #    .claude/settings.local.json), keeping each file's relative path.
@@ -12,10 +12,20 @@
 # 3. Installs dependencies from whichever lockfile is present.
 # 4. Runs $WORKTREE_SETUP <main-checkout> if direnv set it, for per-project
 #    steps like codegen and builds (e.g. ~/legend/.envrc).
+# 5. With --close, closes its own Herdr tab once everything succeeds. A failed
+#    step leaves the tab open to show the error.
 set -euo pipefail
 
 env_only=false
-if [[ "${1:-}" == --env-only ]]; then env_only=true; shift; fi
+close=false
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --env-only) env_only=true ;;
+    --close) close=true ;;
+    *) echo "worktree-setup: unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
 
 here="$(git rev-parse --show-toplevel)"
 main="${1:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
@@ -69,3 +79,15 @@ if [[ -n "${WORKTREE_SETUP:-}" ]]; then
 fi
 
 step "Ready: $here ($(git branch --show-current))"
+
+if $close && [[ -n "${HC_TERMINAL_ID:-}" ]]; then
+  tab="$(herdr-app ls | python3 -c '
+import json, sys
+me = sys.argv[1]
+for space in json.load(sys.stdin)["spaces"]:
+    for tab in space["tabs"]:
+        if any(t["terminal"] == me for t in tab["terminals"]):
+            print(tab["id"])
+' "$HC_TERMINAL_ID")"
+  [[ -n "$tab" ]] && herdr-app do tab.close "{\"id\":\"$tab\",\"confirmed\":true}"
+fi
