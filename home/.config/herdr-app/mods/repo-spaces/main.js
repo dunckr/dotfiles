@@ -9,7 +9,7 @@
 // in its name, its branch or its commit) and its Jira ticket (from the PR title,
 // name or branch; a branch is lowercase, so it goes last: "stack-760" isn't one), on the site its direnv's JIRA_SITE or acli's config gives),
 // and while the PR is open, its checks (failed, running or passed) and Copilot's
-// last review (how many of its comments are unresolved, or under review again).
+// review (how many of its comments are unresolved, or under review again).
 // Click one to open it.
 
 import { View, div, svg } from "gpui-kit";
@@ -93,15 +93,16 @@ function rollup(list) {
 // Copilot's reviews and the comment threads they started, and whether it's asked to review again.
 const COPILOT_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
   + "reviewRequests(first:20){nodes{requestedReviewer{... on Bot{login}}}} reviews(last:50){nodes{id author{login}}} "
-  + "reviewThreads(last:100){nodes{isResolved comments(first:1){nodes{pullRequestReview{id}}}}}}}}";
+  + "reviewThreads(last:100){nodes{isResolved comments(first:1){nodes{author{login}}}}}}}}";
 const isCopilot = (login) => /copilot/i.test(login ?? "");
-// Only Copilot's last review counts: how many of its threads are still unresolved, of how many.
-// Null when it never reviewed and isn't asked to.
+// Copilot's open issues as of its last review: every thread it started, in any review,
+// that's still unresolved (a new review lists earlier open ones again but doesn't
+// start new threads for them). Null when it never reviewed and isn't asked to.
 function copilotOf(pr) {
   const asked = (pr?.reviewRequests?.nodes ?? []).some((n) => isCopilot(n.requestedReviewer?.login));
-  const last = (pr?.reviews?.nodes ?? []).filter((r) => isCopilot(r.author?.login)).at(-1);
-  if (!last) return asked ? { asked, open: 0, total: 0 } : null;
-  const threads = (pr.reviewThreads?.nodes ?? []).filter((t) => t.comments?.nodes?.[0]?.pullRequestReview?.id === last.id);
+  const reviewed = (pr?.reviews?.nodes ?? []).some((r) => isCopilot(r.author?.login));
+  if (!reviewed) return asked ? { asked, open: 0, total: 0 } : null;
+  const threads = (pr.reviewThreads?.nodes ?? []).filter((t) => isCopilot(t.comments?.nodes?.[0]?.author?.login));
   return { asked, open: threads.filter((t) => !t.isResolved).length, total: threads.length };
 }
 // What a space's PR is found by: a number in its name or session ("PR 380 FOC-1442"),
@@ -717,8 +718,8 @@ export default class Spaces extends View {
     const cp = pr?.state === "OPEN" ? pr.copilot : null;
     const copilot = !cp ? null
       : cp.asked ? chip("copilot", "mods/workspace-chrome/spinner.svg", t.working, null, "Copilot is reviewing", pr.url, true)
-      : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} of ${cp.total} comments from Copilot's last review unresolved`, `${pr.url}/files`)
-      : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} comments from Copilot's last review resolved` : "Copilot's last review left no comments", pr.url);
+      : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} open Copilot ${cp.open === 1 ? "issue" : "issues"}`, `${pr.url}/files`)
+      : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} Copilot issues resolved` : "Copilot left no comments", pr.url);
     const state = pr && (pr.draft && pr.state === "OPEN" ? "draft" : pr.state.toLowerCase());
     return h_flex().pl(23).gap(2).items_center()
       .when(Boolean(pr), (el) => el.child(chip("pr", "pull-request", tint, `#${pr.number}`, `${pr.title} (${state})`, pr.url)))
