@@ -665,7 +665,9 @@ export default class Spaces extends View {
     const target = prTarget(w, g, session);
     const pr = target ? this.prs[target.key] ?? null : null;
     const jira = this.sites[g.repo] ?? this.jira;
-    const ticket = jira ? ticketIn(pr?.title) ?? ticketIn(w.name) ?? ticketIn(session) ?? ticketIn(g.branch, true) : null;
+    // A name with no spaces is a slug like a branch ("foc-1798-branding"), so any case counts there.
+    const slug = (s) => ticketIn(s, !/\s/.test(s ?? ""));
+    const ticket = jira ? ticketIn(pr?.title) ?? slug(w.name) ?? slug(session) ?? ticketIn(g.branch, true) : null;
     if (!pr && !ticket) return null;
     const tint = !pr ? t.dim : pr.state === "MERGED" ? t.ansi5 : pr.state === "CLOSED" || pr.draft ? t.dim : t.ansi2;
     const chip = (id, icon, color, text, tip, url, spin) => h_flex().id(`${id}-${w.id}`).h(16).px(4).gap(4).flex_none().items_center().rounded(4)
