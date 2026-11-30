@@ -8,7 +8,8 @@
 // Under a space's name, when it has them: its GitHub PR (from gh, by a "PR 123"
 // in its name, its branch or its commit) and its Jira ticket (from the PR title,
 // name or branch; a branch is lowercase, so it goes last: "stack-760" isn't one), on the site its direnv's JIRA_SITE or acli's config gives),
-// and while the PR is open, its checks: failed, running or passed.
+// and while the PR is open, its checks (failed, running or passed) and Copilot's
+// last review (how many of its comments are unresolved, or under review again).
 // Click one to open it.
 
 import { View, div, svg } from "gpui-kit";
@@ -88,6 +89,20 @@ function rollup(list) {
   if (!runs.length) return null;
   const failed = runs.filter((r) => r.is === "fail").map((r) => r.name);
   return { fail: failed.length, run: runs.filter((r) => r.is === "run").length, total: runs.length, failed };
+}
+// Copilot's reviews and the comment threads they started, and whether it's asked to review again.
+const COPILOT_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
+  + "reviewRequests(first:20){nodes{requestedReviewer{... on Bot{login}}}} reviews(last:50){nodes{id author{login}}} "
+  + "reviewThreads(last:100){nodes{isResolved comments(first:1){nodes{pullRequestReview{id}}}}}}}}";
+const isCopilot = (login) => /copilot/i.test(login ?? "");
+// Only Copilot's last review counts: how many of its threads are still unresolved, of how many.
+// Null when it never reviewed and isn't asked to.
+function copilotOf(pr) {
+  const asked = (pr?.reviewRequests?.nodes ?? []).some((n) => isCopilot(n.requestedReviewer?.login));
+  const last = (pr?.reviews?.nodes ?? []).filter((r) => isCopilot(r.author?.login)).at(-1);
+  if (!last) return asked ? { asked, open: 0, total: 0 } : null;
+  const threads = (pr.reviewThreads?.nodes ?? []).filter((t) => t.comments?.nodes?.[0]?.pullRequestReview?.id === last.id);
+  return { asked, open: threads.filter((t) => !t.isResolved).length, total: threads.length };
 }
 // What a space's PR is found by: a number in its name or session ("PR 380 FOC-1442"),
 // else its branch, else (detached) its commit. The trunk has none.
@@ -380,7 +395,8 @@ export default class Spaces extends View {
       const target = prTarget(s, g, session(s, leads));
       if (!target) continue;
       const at = this.prChecked[target.key];
-      const every = this.prs[target.key]?.checks?.run ? PR_RUNNING_EVERY : PR_EVERY;
+      const known = this.prs[target.key];
+      const every = known?.checks?.run || known?.copilot?.asked ? PR_RUNNING_EVERY : PR_EVERY;
       if (at && (!window().active || now - at < every)) continue;
       this.prChecked[target.key] = now;
       this.prPending.set(target.key, { ...target, cwd: place(s, ps), on: s.machine ?? null, repo: g.repo });
@@ -423,10 +439,25 @@ export default class Spaces extends View {
       if (r.code === 0) {
         const found = JSON.parse(r.stdout);
         const pr = list ? found[0] : found;
-        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title, checks: rollup(pr.statusCheckRollup) } : null;
+        const copilot = pr?.state === "OPEN" ? await this.askCopilot(pr.url, withPath, cwd, this.prs[k]?.copilot) : null;
+        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title, checks: rollup(pr.statusCheckRollup), copilot } : null;
       } else if (/no pull requests found/i.test(r.stderr)) this.prs[k] = null;
       // Anything else (offline, no gh there, not GitHub): keep what it showed.
     } catch {}
+  }
+
+  // An open PR's Copilot review (see copilotOf), through the folder's direnv like the PR.
+  // On any failure, what it showed before.
+  async askCopilot(url, withPath, cwd, before) {
+    const [, o, r, n] = url.match(/\/([^/]+)\/([^/]+)\/pull\/(\d+)/) ?? [];
+    if (!n) return before;
+    const gh = ["gh", "api", "graphql", "-F", `o=${o}`, "-F", `r=${r}`, "-F", `n=${n}`, "-f", `query=${COPILOT_QUERY}`];
+    try {
+      let res = await withPath(["direnv", "exec", cwd, ...gh]);
+      if (res.code === 127) res = await withPath(gh);
+      if (res.code !== 0) return before;
+      return copilotOf(JSON.parse(res.stdout).data?.repository?.pullRequest);
+    } catch { return before; }
   }
 
   watch(repo, cx) {
@@ -683,10 +714,16 @@ export default class Spaces extends View {
       : c.fail ? chip("checks", "mods/workspace-chrome/x.svg", t.blocked, String(c.fail), `Failed: ${c.failed.join(", ")}`, `${pr.url}/checks`)
       : c.run ? chip("checks", "mods/workspace-chrome/spinner.svg", t.working, `${c.total - c.run}/${c.total}`, `${c.run} of ${c.total} checks running`, `${pr.url}/checks`, true)
       : chip("checks", "mods/workspace-chrome/check.svg", t.ansi2, null, `All ${c.total} checks passed`, `${pr.url}/checks`);
+    const cp = pr?.state === "OPEN" ? pr.copilot : null;
+    const copilot = !cp ? null
+      : cp.asked ? chip("copilot", "mods/workspace-chrome/spinner.svg", t.working, null, "Copilot is reviewing", pr.url, true)
+      : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} of ${cp.total} comments from Copilot's last review unresolved`, `${pr.url}/files`)
+      : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} comments from Copilot's last review resolved` : "Copilot's last review left no comments", pr.url);
     const state = pr && (pr.draft && pr.state === "OPEN" ? "draft" : pr.state.toLowerCase());
     return h_flex().pl(23).gap(2).items_center()
       .when(Boolean(pr), (el) => el.child(chip("pr", "pull-request", tint, `#${pr.number}`, `${pr.title} (${state})`, pr.url)))
       .when(Boolean(checks), (el) => el.child(checks))
+      .when(Boolean(copilot), (el) => el.child(copilot))
       .when(Boolean(ticket), (el) => el.child(chip("jira", "ticket", t.ansi4, ticket, `Open ${ticket} in Jira`, `${jira}/browse/${ticket}`)));
   }
 
