@@ -1,0 +1,28 @@
+#!/bin/sh
+# PreToolUse hook: block the first attempt to create or edit a PR so Claude runs the
+# title and body through the claudish skill, then allow the retry.
+
+input=$(cat)
+cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty')
+
+if [ -n "$cmd" ]; then
+  printf '%s' "$cmd" | grep -qE 'gh pr create|gh pr edit.*--(title|body)|gh pr edit.*-[tb] ' || exit 0
+fi
+
+sid=$(printf '%s' "$input" | jq -r '.session_id')
+marker="${TMPDIR:-/tmp}/claude-pr-claudish-$sid"
+
+# A marker under 15 minutes old means Claude was already told and this is the retry.
+if [ -n "$(find "$marker" -mmin -15 2>/dev/null)" ]; then
+  rm -f "$marker"
+  exit 0
+fi
+
+touch "$marker"
+jq -n '{
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason: "Before creating or editing this PR, load the claudish skill and run the PR title and body through it. Then run the command again with the rewritten text. The next attempt will be allowed."
+  }
+}'

@@ -87,6 +87,8 @@ When it does not add substantive meaning, remove rather than paraphrase:
   similar closing fragments;
 * validation or candor framing such as "you're absolutely right," "fair hit," "one honest caveat," or "the honest
   answer," unless the interpersonal meaning itself matters;
+* double negatives such as "not unlike," "not without," "not uncommon," or "it isn't that X doesn't matter"; state the
+  positive claim and keep any hedge the input meant (e.g. "not unlikely" → "fairly likely", not "likely");
 * rhetorical restatements that merely repeat an already stated claim using different vocabulary.
 
 Do not replace these with simpler filler. Omit them entirely when they carry no additional meaning.
