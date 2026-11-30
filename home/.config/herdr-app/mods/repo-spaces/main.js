@@ -405,15 +405,18 @@ export default class Spaces extends View {
   // own GH_CONFIG_DIR, a work account), which also says its JIRA_SITE.
   async askPr(k, { cwd, on, args, list, repo }) {
     const gh = [...args, "--json", PR_FIELDS];
+    // An app opened from the Dock gets only /usr/bin:/bin, so add where Homebrew puts direnv and gh.
+    const withPath = (argv) => exec("sh", ["-c", 'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; exec "$@"', "sh", ...argv], { cwd, on, timeout: 20000 });
     let r, site = null;
     try {
-      r = await exec("direnv", ["exec", cwd, "sh", "-c", 'printf "%s\\n" "$JIRA_SITE"; exec gh "$@"', "sh", ...gh], { cwd, on, timeout: 20000 });
+      r = await withPath(["direnv", "exec", cwd, "sh", "-c", 'printf "%s\\n" "$JIRA_SITE"; exec gh "$@"', "sh", ...gh]);
+      if (r.code === 127) throw new Error("no direnv");
       const nl = r.stdout.indexOf("\n");
       site = r.stdout.slice(0, nl).trim();
       r = { ...r, stdout: r.stdout.slice(nl + 1) };
     } catch {
       // No direnv there.
-      try { r = await exec("gh", gh, { cwd, on, timeout: 20000 }); } catch { return; }
+      try { r = await withPath(["gh", ...gh]); } catch { return; }
     }
     if (site) this.sites[repo] = siteUrl(site);
     try {
