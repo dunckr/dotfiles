@@ -3,15 +3,24 @@
 # in, through worktree-remove (so only clean ones made by worktree-new go).
 # For worktrees left behind by spaces closed before the chrome mod cleaned up.
 #
-#   worktree-sweep [-n] [root...]
+#   worktree-sweep [-n] [--force] [root...]
 #
 # Roots default to ~/.herdr/worktrees; add a repo's $WORKTREE_DIR (e.g.
 # ~/legend/.worktrees) to sweep that too. -n lists what it would do.
+# --force also removes worktrees with modified or untracked files.
 set -euo pipefail
 export PATH="/opt/homebrew/bin:$PATH"
 
 dry=false
-if [[ "${1:-}" == -n ]]; then dry=true; shift; fi
+force=()
+while [[ "${1:-}" == -* ]]; do
+  case $1 in
+    -n) dry=true ;;
+    -f | --force) force=(--force) ;;
+    *) echo "worktree-sweep: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 (($#)) || set -- "$HOME/.herdr/worktrees"
 
 open="$(hc ls --json | jq -r '.terminals[] | select(.state == "live") | .cwd // empty')"
@@ -31,7 +40,7 @@ for root in "$@"; do
       continue
     fi
     code=0
-    out="$("$(dirname "$0")/worktree-remove" "$wt" 2>&1)" || code=$?
+    out="$("$(dirname "$0")/worktree-remove" ${force[@]+"${force[@]}"} "$wt" 2>&1)" || code=$?
     case $code in
       0) echo "removed  $wt" ;;
       3) echo "not ours $wt" ;;

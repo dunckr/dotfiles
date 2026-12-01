@@ -2,11 +2,11 @@
 # Deletes a worktree that worktree-new made, to free disk once its space is
 # closed. The chrome mod calls it when a space goes away.
 #
-#   worktree-remove <folder>
+#   worktree-remove [--force] <folder>
 #
 # Only touches linked worktrees under worktree-new's root. Uses plain
 # `git worktree remove`, which refuses if there are uncommitted or untracked
-# files, or while a process is working in it; ignored files (node_modules,
+# files (unless --force), or while a process is working in it; ignored files (node_modules,
 # builds) go. The branch is deleted too
 # when it has no commits beyond origin's default branch, else kept.
 #
@@ -14,7 +14,10 @@
 set -euo pipefail
 export PATH="/opt/homebrew/bin:$PATH" # Herdr's PATH may lack Homebrew
 
-[[ -d "$1" ]] || exit 3
+force=()
+if [[ "${1:-}" == -f || "${1:-}" == --force ]]; then force=(--force); shift; fi
+
+[[ -d "${1:-}" ]] || exit 3
 top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || exit 3
 common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"
 main="${common%/}"
@@ -39,7 +42,7 @@ if busy; then
 fi
 
 branch="$(git -C "$top" branch --show-current)"
-git -C "$main" worktree remove "$top" || exit 1
+git -C "$main" worktree remove ${force[@]+"${force[@]}"} "$top" || exit 1
 
 if [[ -n "$branch" ]]; then
   base="$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
