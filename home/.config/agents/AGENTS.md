@@ -5,5 +5,6 @@ pull requests: title follows the commit message rules, including the ticket pref
 text edits: when changing markdown or other prose files, run the changed text through the claudish skill; apply it only to the lines you changed or added, never rewrite untouched text
 herdr spaces: when `HC_TERMINAL_ID` is set, the folder you start in is the space's own worktree, so do the work there: check out or create your branch with `git checkout -B <branch>` and push and open the PR from that folder, because Herdr shows a space's PR and Jira ticket from the branch checked out in it; don't create another worktree for the main work, even if a skill or memory says to (a throwaway worktree for a subagent or a side check is fine); to work on an existing PR, check out its branch in this folder
 web: use the `puppeteer` MCP (chrome-devtools-mcp) by default, playwright only as a fallback; the browser is visible but must never take focus, so open pages with `background: true`, never pass `bringToFront`, never launch a browser yourself or `open` a URL, and never drive a visible app via AppleScript or computer use
+questions: always ask via `AskUserQuestion` (recommended option first), never in prose, even for non-blocking choices; finish independent work first
 
 @RTK.md
