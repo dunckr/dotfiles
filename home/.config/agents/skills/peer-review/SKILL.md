@@ -20,7 +20,7 @@ It names one concrete case and what goes wrong in it, in one to three short sent
 
 1. **Read all of it.** Read every changed file in full, plus whatever it depends on or promises to stay consistent with: the docs, definitions and requirements it cites, and for code, the spec or ticket it implements and the code around the change. Note the line of every rule, definition and promise.
 
-2. **Build the model.** Write down, for yourself:
+2. **Build the model.** Write it to a file with a per-review name (`peer-review-<sha>-model.md` in the scratchpad), never a shared name, since other reviews may run at the same time. It covers:
    - who and what can act (people with each role, admins, other services, scheduled jobs, the system itself)
    - the states, the stored data, and who writes each piece
    - what triggers each process, and what each process reads and writes
