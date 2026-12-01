@@ -201,6 +201,9 @@ canonical,** or **drift** when they are genuinely the clearest technical descrip
 Remove Claudish vocabulary only when it functions as unnecessary abstraction, metaphor, ornamentation, or rhetorical
 emphasis.
 
+For the plain meaning of common Claudish terms (gated on, load-bearing, blast radius, seam, and so on), see
+[dictionary.md](dictionary.md).
+
 ### Perform a visible rewrite
 
 Do not merely replace a few Claudish words while retaining the original structure.
