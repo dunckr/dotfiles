@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""pr-reply-edit: draft PR review replies, edit them in your editor, post after a confirm.
+
+  pr-reply-edit init [PR]          write a draft file with one block per open review thread
+  pr-reply-edit FILE               open FILE in $VISUAL/$EDITOR, then post what you kept
+  pr-reply-edit FILE --dry-run     open FILE, show what would be posted, post nothing
+  pr-reply-edit FILE --yes         skip the final y/N question (no terminal needed)
+
+Draft file format (plain text):
+
+  repo: owner/name
+  pr: 400
+
+  === thread 4754945327 | path:136 | Reviewer ===
+  > quoted comment (lines starting with > or # are ignored)
+  resolve: no
+  your reply goes here, as many lines as you like
+
+Delete a block, or leave its reply empty, to skip that thread.
+Quit the editor with a non-zero exit (:cq in vim) to cancel everything.
+Nothing is posted until you confirm.
+
+gh runs through `direnv exec ~/legend gh` by default (plain gh GraphQL fails here).
+Set PR_REPLY_GH to change that, for example PR_REPLY_GH=gh.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+GH = shlex.split(os.environ.get("PR_REPLY_GH", f"direnv exec {HOME}/legend gh"))
+BLOCK = re.compile(r"^=== thread (\d+)\b.*===\s*$")
+HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
+
+
+def gh(*args):
+    r = subprocess.run(GH + list(args), capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"gh failed: {' '.join(args[:4])}\n{r.stderr.strip()}")
+    return r.stdout
+
+
+def threads(repo, pr):
+    owner, name = repo.split("/")
+    q = (
+        "query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){"
+        "pullRequest(number:$p){reviewThreads(first:100){nodes{id isResolved isOutdated "
+        "path line originalLine comments(first:30){nodes{databaseId author{login} body}}}}}}}"
+    )
+    out = gh("api", "graphql", "-f", f"query={q}", "-f", f"o={owner}", "-f", f"n={name}", "-F", f"p={pr}")
+    return json.loads(out)["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+
+
+def cmd_init(pr):
+    repo = gh("repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner").strip()
+    if not pr:
+        pr = gh("pr", "view", "--json", "number", "-q", ".number").strip()
+    open_threads = [t for t in threads(repo, pr) if not t["isResolved"]]
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME", f"{HOME}/.cache"), "pr-reply")
+    os.makedirs(cache, exist_ok=True)
+    path = os.path.join(cache, f"{repo.replace('/', '_')}-{pr}.txt")
+    lines = [
+        f"repo: {repo}",
+        f"pr: {pr}",
+        "",
+        "# Drafts only. Nothing is posted until you save, quit and answer y.",
+        "# Delete a block or leave its reply empty to skip it. :cq cancels everything.",
+        "# Set resolve: yes to also resolve the thread after replying.",
+        "",
+    ]
+    for t in open_threads:
+        cs = t["comments"]["nodes"]
+        first = cs[0]
+        where = f"{t['path']}:{t['line'] or t['originalLine']}" + (" outdated" if t["isOutdated"] else "")
+        lines.append(f"=== thread {first['databaseId']} | {where} | {first['author']['login']} ===")
+        for c in cs:
+            body = c["body"].strip().splitlines() or [""]
+            lines.append(f"> [{c['author']['login']}] {body[0]}")
+            lines += [f"> {b}" for b in body[1:]]
+        lines += ["resolve: no", "", ""]
+    with open(path, "w") as f:
+        f.write("\n".join(lines))
+    print(f"{len(open_threads)} open thread(s) written to {path}")
+    return path
+
+
+def parse(path):
+    meta, blocks, cur = {}, [], None
+    for raw in open(path).read().splitlines():
+        m = BLOCK.match(raw)
+        if m:
+            cur = {"id": m.group(1), "header": raw, "body": [], "resolve": False}
+            blocks.append(cur)
+            continue
+        if cur is None:
+            k, _, v = raw.partition(":")
+            if k.strip() in ("repo", "pr") and v.strip():
+                meta[k.strip()] = v.strip()
+            continue
+        if raw.startswith(">") or raw.startswith("#"):
+            continue
+        if raw.lower().startswith("resolve:"):
+            cur["resolve"] = raw.split(":", 1)[1].strip().lower() in ("yes", "y", "true")
+            continue
+        cur["body"].append(raw.rstrip())
+    for b in blocks:
+        b["text"] = "\n".join(b["body"]).strip()
+    return meta, [b for b in blocks if b["text"]]
+
+
+def confirm(question):
+    try:
+        with open("/dev/tty") as tty:
+            sys.stdout.write(question)
+            sys.stdout.flush()
+            return tty.readline().strip().lower() in ("y", "yes")
+    except OSError:
+        sys.exit("No terminal to confirm on. Run it in a terminal, or add --yes.")
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        print(__doc__)
+        return
+    if args[0] == "init":
+        cmd_init(args[1] if len(args) > 1 else None)
+        return
+    path = args[0]
+    flags = set(args[1:])
+    editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vim")
+    if subprocess.call(editor + [path]) != 0:
+        sys.exit("Editor exited with an error. Cancelled, nothing posted.")
+    meta, blocks = parse(path)
+    repo, pr = meta.get("repo"), meta.get("pr")
+    if not repo or not pr:
+        sys.exit("The file needs 'repo:' and 'pr:' lines at the top.")
+    if not blocks:
+        print("No replies to post.")
+        return
+    print(f"\n{len(blocks)} repl{'y' if len(blocks) == 1 else 'ies'} for {repo}#{pr}:\n")
+    for b in blocks:
+        print(b["header"])
+        print(b["text"])
+        print(f"(resolve: {'yes' if b['resolve'] else 'no'})")
+        warn = []
+        if "—" in b["text"]:
+            warn.append("has an em dash")
+        if HASH.search(b["text"]):
+            warn.append("looks like it has a commit hash")
+        if warn:
+            print("WARNING: " + ", ".join(warn))
+        print()
+    if "--dry-run" in flags:
+        print("Dry run, nothing posted.")
+        return
+    if "--yes" not in flags and not confirm(f"Post {len(blocks)} to GitHub? [y/N] "):
+        print("Not posted. Your drafts are still in", path)
+        return
+    thread_ids = {}
+    if any(b["resolve"] for b in blocks):
+        for t in threads(repo, pr):
+            for c in t["comments"]["nodes"]:
+                thread_ids[str(c["databaseId"])] = t["id"]
+    failed = 0
+    for b in blocks:
+        try:
+            gh("api", "-X", "POST", f"repos/{repo}/pulls/{pr}/comments/{b['id']}/replies", "-f", f"body={b['text']}")
+            msg = f"posted {b['id']}"
+            if b["resolve"]:
+                tid = thread_ids.get(b["id"])
+                if tid:
+                    gh("api", "graphql", "-f", "query=mutation($t:ID!){resolveReviewThread(input:{threadId:$t}){thread{isResolved}}}", "-f", f"t={tid}")
+                    msg += " and resolved the thread"
+                else:
+                    msg += " (could not find the thread to resolve)"
+            print(msg)
+        except SystemExit as e:
+            failed += 1
+            print(f"FAILED {b['id']}: {e}")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
