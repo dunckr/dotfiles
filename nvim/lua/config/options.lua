@@ -10,7 +10,7 @@ opt.background = "dark"
 
 -- Mouse
 opt.mouse = "a"
-opt.clipboard = ""
+opt.clipboard = "unnamedplus"
 
 -- Line numbers
 opt.relativenumber = true
