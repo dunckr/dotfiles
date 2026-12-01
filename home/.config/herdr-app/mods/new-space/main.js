@@ -74,14 +74,14 @@ async function openSpace(folder) {
   const r = await exec(`${bin}/worktree-new`, [folder], { timeout: 180_000 });
   if (r.code === 2) {
     remember(folder);
-    return run("space.new", { folder, machine: "", argv: ["claude"] });
+    return run("space.new", { folder, machine: "", argv: [`${bin}/with-direnv`, "claude"] });
   }
   if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "worktree-new failed");
   const wt = JSON.parse(r.stdout);
   remember(wt.main);
   const before = new Set(spaces().map((s) => s.id));
   // Named after the repo: left unnamed, Herdr would call it by its branch.
-  run("space.new", { folder: wt.folder, name: wt.name, machine: "", argv: ["claude"] });
+  run("space.new", { folder: wt.folder, name: wt.name, machine: "", argv: [`${bin}/with-direnv`, "claude"] });
   const space = spaces().find((s) => !before.has(s.id))?.id;
   run("tab.new", { space, name: "setup", folder: wt.folder, argv: [`${bin}/worktree-setup`, "--close", wt.main], focus: false });
 }

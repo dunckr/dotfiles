@@ -44,6 +44,8 @@ fi
 if [[ -n "$title" ]] && [[ "$(jq -r '.[0]' <<<"$argv")" == claude ]]; then
   argv="$(jq -c --arg t "$title" '["env", "CLAUDE_SESSION_NAME=\($t)"] + .' <<<"$argv")"
 fi
+# Herdr starts the agent without a shell, so load the folder's .envrc here.
+argv="$(jq -c --arg w "$bin/with-direnv" '[$w] + .' <<<"$argv")"
 
 args="$(jq -nc --arg name "$name" --arg tab "$title" --arg folder "$target" --argjson focus "$focus" \
   --arg task "$task" --argjson argv "$argv" \

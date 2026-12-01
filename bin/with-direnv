@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs a command with the current folder's direnv environment loaded. Herdr
+# starts agents without a shell, so direnv's shell hook never runs; without
+# this, ~/legend/.envrc (CLAUDE_CONFIG_DIR, GH_CONFIG_DIR, ...) is skipped.
+#
+#   with-direnv <command> [args...]
+set -euo pipefail
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+[[ $# -ge 1 ]] || { echo "usage: with-direnv <command> [args...]" >&2; exit 2; }
+if command -v direnv >/dev/null; then
+  exec direnv exec "$PWD" "$@"
+fi
+exec "$@"
