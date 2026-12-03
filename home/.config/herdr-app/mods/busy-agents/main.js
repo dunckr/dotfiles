@@ -2,7 +2,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -86,6 +86,20 @@ function duration(ms) {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
+// What a Claude thread is running: its subagents, and the shells it started for
+// commands (not its MCP and language servers). Commands under 10 seconds old don't
+// count, or the number would change with every quick one.
+const RUNNING_EVERY = 5000;
+function shellsByParent(ps) {
+  const shells = new Map();
+  for (const line of ps.split("\n")) {
+    const [, parent, age, command] = line.match(/^\s*(\d+)\s+(\S+)\s+(.*)$/) ?? [];
+    if (!parent || /^0?0:0\d$/.test(age) || !/^\S+ -l?c .*\/shell-snapshots\/snapshot-/.test(command)) continue;
+    shells.set(Number(parent), (shells.get(Number(parent)) ?? 0) + 1);
+  }
+  return shells;
+}
+
 // The agent's icon from the app's program table: a one-color glyph or a picture.
 function icon(p, size, color) {
   if (!p?.icon) return null;
@@ -104,6 +118,48 @@ export default class Agents extends View {
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
     cx.timer.every(30000, (cx) => cx.notify());
+    this.running = {}; // agent -> { subagents: their titles, commands: how many }
+    this.countRunning(cx);
+    cx.timer.every(RUNNING_EVERY, (cx) => this.countRunning(cx));
+  }
+
+  // Only for Claude threads on this computer that the list shows.
+  countRunning(cx) {
+    if (this.counting || window()?.visible === false) return;
+    const list = agents().filter((a) => a.app === "claude-code" && !a.address.includes("/") && (a.pinned || a.status !== "idle"));
+    this.counting = true;
+    cx.spawn(async (cx) => {
+      const running = {};
+      try {
+        const ps = list.length ? await exec("ps", ["-axww", "-o", "ppid=,etime=,command="]) : null;
+        const shells = shellsByParent(ps?.stdout ?? "");
+        await Promise.all(list.map(async (a) => {
+          try {
+            const r = await hc(["get", a.address, "--json"]);
+            if (r.code !== 0) return;
+            const { records, foreground } = JSON.parse(r.stdout);
+            const subagents = Object.values(records ?? {}).filter((s) => s.state === "working" || s.state === "blocked").map((s) => s.title || "subagent");
+            const commands = shells.get(foreground?.pid) ?? 0;
+            if (subagents.length + commands) running[a.address] = { subagents, commands };
+          } catch {}
+        }));
+      } catch {}
+      this.counting = false;
+      if (JSON.stringify(running) === JSON.stringify(this.running)) return;
+      this.running = running;
+      cx.notify();
+    });
+  }
+
+  // How many things a thread is running; the tooltip says what they are.
+  runningCount(t, a) {
+    const r = this.running[a.address];
+    if (!r) return null;
+    const commands = r.commands ? [`${r.commands} ${r.commands === 1 ? "command" : "commands"}`] : [];
+    return h_flex().id(`running-${a.address}`).flex_none().gap(3).items_center().text_size(11).text_color(t.working)
+      .tooltip(`Running: ${[...r.subagents, ...commands].join(", ")}`)
+      .child(svg("mods/workspace-chrome/layers.svg").size(11).flex_none())
+      .child(String(r.subagents.length + r.commands));
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -346,6 +402,7 @@ export default class Agents extends View {
       const mark = !badge || claude ? null : icon(a.program, 10, t.foreground);
       const avatar = !badge ? pic : mark ? div().relative().child(badge).child(div().absolute().right(-4).bottom(-4).p(1).rounded(3).bg(t.chrome).child(mark)) : badge;
       const isPinned = a.pinned;
+      const count = this.runningCount(t, a);
       const pin = div()
         .id(`pin-${a.address}`)
         .flex_none()
@@ -394,6 +451,7 @@ export default class Agents extends View {
           .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
           .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+        .when(Boolean(count), el => el.child(count))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
