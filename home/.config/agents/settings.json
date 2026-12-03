@@ -112,6 +112,15 @@
     "anthropic-skills:morning": "off",
     "anthropic-skills:pdf": "off",
     "anthropic-skills:skill-creator": "off",
-    "anthropic-skills:xlsx": "off"
+    "anthropic-skills:xlsx": "off",
+    "mattpocock-skills:codebase-design": "off",
+    "mattpocock-skills:diagnosing-bugs": "off",
+    "mattpocock-skills:domain-modeling": "off",
+    "mattpocock-skills:grilling": "off",
+    "mattpocock-skills:pr": "off",
+    "mattpocock-skills:prototype": "off",
+    "mattpocock-skills:research": "off",
+    "mattpocock-skills:wizard": "off",
+    "mattpocock-skills:writing-for-agents": "off"
   }
 }
