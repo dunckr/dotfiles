@@ -9,8 +9,6 @@ NPM_PACKAGES=(
   npm-check-updates
   prettier
   prettier-plugin-tailwindcss
-  typescript
-  typescript-language-server
   yarn
 )
 GEMS=(
@@ -39,6 +37,8 @@ pyenv global $PYTHON_VERSION
 npm prune -g
 npm update npm -g
 npm install -g "${NPM_PACKAGES[@]}"
+# typescript 7 has no tsserver.js, which the language server needs
+npm install -g --prefix "$HOME/.local" typescript-language-server typescript@6
 gem install "${GEMS[@]}"
 pip3 install "${PIP_PACKAGES[@]}"
 
