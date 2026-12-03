@@ -1,5 +1,6 @@
 #!/bin/bash
-# Claude Code statusline: "dir on branch [model] context%"
+# Claude Code statusline: "dir on branch [model] context% / 5h used% / 7d used%"
+# Accounts with a monthly spend limit show "month $used of $limit" instead.
 # Configured from home/.config/agents/settings.json. Colors are One Dark Vivid.
 
 set -uo pipefail
@@ -11,12 +12,15 @@ input="$(cat)"
 dir="$(jq -r '.workspace.current_dir // empty' <<<"$input")"
 model="$(jq -r '.model.display_name // empty' <<<"$input")"
 remaining="$(jq -r '.context_window.remaining_percentage // empty' <<<"$input")"
+five_hour="$(jq -r '.rate_limits.five_hour.used_percentage // empty' <<<"$input")"
+seven_day="$(jq -r '.rate_limits.seven_day.used_percentage // empty' <<<"$input")"
 
 # One Dark Vivid
 cyan=$'\033[38;2;43;186;197m'
 green=$'\033[38;2;137;202;120m'
 yellow=$'\033[38;2;229;192;123m'
 blue=$'\033[38;2;97;175;239m'
+purple=$'\033[38;2;213;95;222m'
 red=$'\033[38;2;239;89;111m'
 grey=$'\033[38;2;127;132;142m'
 reset=$'\033[0m'
@@ -51,10 +55,44 @@ if [[ -n "$remaining" ]]; then
   elif ((percent < 50)); then
     percent_color="$yellow"
   else
-    percent_color="$green"
+    percent_color="$purple"
   fi
 
   status="${status} ${percent_color}${percent}%${reset}"
+fi
+
+# Share of the account's plan limit used so far
+add_usage() {
+  local label="$1" used="${2%.*}" text="${3:-${2%.*}%}" color="$green"
+  [[ -n "$used" ]] || return 0
+
+  if ((used > 80)); then
+    color="$red"
+  elif ((used > 50)); then
+    color="$yellow"
+  fi
+
+  status="${status} ${grey}/ ${label}${reset} ${color}${text}${reset}"
+}
+
+add_usage 5h "$five_hour"
+add_usage 7d "$seven_day"
+
+# Claude Code doesn't pass the monthly spend limit to the statusline, so read the
+# copy it saved the last time it fetched usage. Ignore one from an earlier month.
+if [[ -z "$five_hour$seven_day" ]]; then
+  IFS=$'\t' read -r spend_percent spend_text < <(jq -r '
+    def dollars: .amount_minor / pow(10; .exponent) | floor | "$\(.)";
+    def month: strftime("%Y-%m");
+    .cachedUsageUtilization
+    | select(. != null and (.fetchedAtMs / 1000 | month) == (now | month))
+    | .utilization
+    | select(.five_hour == null and .seven_day == null)
+    | .spend | select(.used != null and .limit != null)
+    | [.percent, "\(.used | dollars) of \(.limit | dollars)"] | @tsv
+  ' "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null)
+
+  add_usage month "${spend_percent:-}" "${spend_text:-}"
 fi
 
 echo "$status"
