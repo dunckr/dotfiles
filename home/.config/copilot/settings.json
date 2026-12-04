@@ -9,5 +9,7 @@
     "type": "command",
     "command": "$HOME/dotfiles/bin/copilot-statusline"
   },
-  "theme": "high-contrast"
+  "theme": "high-contrast",
+  "defaultMode": "autopilot",
+  "defaultPermissionMode": "allow-all"
 }
