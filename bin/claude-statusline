@@ -1,6 +1,7 @@
 #!/bin/bash
-# Claude Code statusline: "dir on branch [model] context% / 5h used% / 7d used%"
-# Accounts with a monthly spend limit show "month $used of $limit" instead.
+# Claude Code statusline: "dir on branch [model] context%", then on the right
+# "5h used% / 7d used%". Accounts with a monthly spend limit show
+# "month $used of $limit" there instead.
 # Configured from home/.config/agents/settings.json. Colors are One Dark Vivid.
 
 set -uo pipefail
@@ -62,6 +63,7 @@ if [[ -n "$remaining" ]]; then
 fi
 
 # Share of the account's plan limit used so far
+usage=""
 add_usage() {
   local label="$1" used="${2%.*}" text="${3:-${2%.*}%}" color="$green"
   [[ -n "$used" ]] || return 0
@@ -72,7 +74,7 @@ add_usage() {
     color="$yellow"
   fi
 
-  status="${status} ${grey}/ ${label}${reset} ${color}${text}${reset}"
+  usage="${usage:+${usage} ${grey}/${reset} }${grey}${label}${reset} ${color}${text}${reset}"
 }
 
 add_usage 5h "$five_hour"
@@ -107,6 +109,19 @@ if [[ -z "$five_hour$seven_day" ]]; then
   ' "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null)
 
   add_usage month "${spend_percent:-}" "${spend_text:-}"
+fi
+
+# Push the usage to the right edge. Claude Code sets COLUMNS and needs 4 of them
+# for its own spacing. Without room for a gap, the usage follows the rest.
+if [[ -n "$usage" ]]; then
+  plain="$(sed $'s/\033\\[[0-9;]*m//g' <<<"${status}${usage}")"
+  gap=$((${COLUMNS:-0} - 4 - ${#plain}))
+
+  if ((gap >= 2)); then
+    status="${status}$(printf '%*s' "$gap" '')${usage}"
+  else
+    status="${status} ${grey}/${reset} ${usage}"
+  fi
 fi
 
 echo "$status"

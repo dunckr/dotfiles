@@ -1,0 +1,15 @@
+{
+  "enabledPlugins": {},
+  "voice": {
+    "enabled": true,
+    "selectedModel": "nemotron-3.5-asr-streaming-0.6b-generic-cpu:3"
+  },
+  "editorMode": "vim",
+  "statusLine": {
+    "type": "command",
+    "command": "$HOME/dotfiles/bin/copilot-statusline"
+  },
+  "theme": "high-contrast",
+  "defaultMode": "autopilot",
+  "defaultPermissionMode": "allow-all"
+}
