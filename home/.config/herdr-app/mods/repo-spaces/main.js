@@ -3,7 +3,8 @@
 // under a header per repo, grouped by machine when more than one is known.
 // Repos are sorted by folder, with a line between parent folders (all of
 // ~/work together, say). After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
+// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here;
+// an agent other than Claude shows as a small icon on the number's corner, as it does there. Click to
 // switch, right-click for its menu, drag to reorder within a repo.
 // Under a space's name, when it has them: its GitHub PR (from gh, by a "PR 123"
 // in its name, its branch or its commit) and its Jira ticket (from the PR title,
@@ -12,9 +13,9 @@
 // review (how many of its comments are unresolved, or under review again).
 // Click one to open it.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, readTextFile, home } from "herdr";
+import { agents, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, readTextFile, home } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -739,6 +740,8 @@ export default class Spaces extends View {
     const label = g?.linked && g.name.toLowerCase() === w.name.toLowerCase() ? (session || g.branch || w.name) : w.name;
     const extra = other && session && session !== w.name ? session : null;
     const links = this.links(w, g, session, t);
+    const p = this.programs.get(w.id);
+    const mark = p && (p.tint ? svg(p.icon).size(10).flex_none().text_color(t.foreground) : image(p.icon).w(10).h(10).flex_none());
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -785,7 +788,9 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(i + 1))))
+          .when(!tree, el => el.child(div().relative().flex_none()
+            .child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(i + 1)))
+            .when(Boolean(mark), el => el.child(div().absolute().right(-4).bottom(-4).p(1).rounded(3).bg(t.chrome).child(mark)))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
           .child(g ? this.gitTail(g, true, label, t)
             : extra ? div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`· ${extra}`)
@@ -825,6 +830,12 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
+    // Each space's first agent other than Claude, read once for all rows.
+    this.programs = new Map();
+    for (const a of agents()) {
+      const p = a.program;
+      if (p?.icon && !/claude/i.test(`${p.key ?? ""} ${p.name ?? ""}`) && !this.programs.has(a.space)) this.programs.set(a.space, p);
+    }
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;

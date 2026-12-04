@@ -1,17 +1,20 @@
 // Opened by cmd-shift-n (keys.json): pick a folder, then set it up like a new
 // session in Claude desktop. A git repo gets a fresh worktree (see
-// ~/dotfiles/bin/worktree-new), opened as a space with claude in its first tab,
+// ~/dotfiles/bin/worktree-new), opened as a space with an agent in its first tab,
 // with install and build running in a background "setup" tab. Any other
-// folder becomes a plain space, also with claude. new-space-here (cmd-n) does the same for the
-// focused space's folder. Recent folders (repos by their main checkout) are
+// folder becomes a plain space, also with the agent. Click its icon, or
+// press left/right, to pick the agent; the choice is kept, and new-space-here
+// (cmd-n), which does the same for the focused space's folder, uses it too. Recent folders (repos by their main checkout) are
 // listed first, sorted by path with a divider between parent folders: type to
 // fuzzy filter them, then up/down and enter, or cmd-1-9, open one. The system
 // picker only opens from a click or keypress, hence the button.
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, exec, home, notify, pickFolder, props, run, setShared, shared, spaces, theme } from "herdr";
 
 const RECENT = "new-space.recent";
+const AGENT = "new-space.agent";
+const AGENTS = ["claude", "copilot"];
 const KEEP = 50;
 const SHOW = 8;
 
@@ -69,19 +72,22 @@ function forget(folder) {
 }
 
 // Kept in step with new-space-here/main.js.
+const agent = () => (shared(AGENT) === "copilot" ? "copilot" : "claude");
+
+// Kept in step with new-space-here/main.js.
 async function openSpace(folder) {
   const bin = `${home()}/dotfiles/bin`;
   const r = await exec(`${bin}/worktree-new`, [folder], { timeout: 180_000 });
   if (r.code === 2) {
     remember(folder);
-    return run("space.new", { folder, machine: "", argv: [`${bin}/with-direnv`, "claude"] });
+    return run("space.new", { folder, machine: "", argv: [`${bin}/with-direnv`, agent()] });
   }
   if (r.code !== 0) throw new Error(r.stderr.trim().split("\n").pop() || "worktree-new failed");
   const wt = JSON.parse(r.stdout);
   remember(wt.main);
   const before = new Set(spaces().map((s) => s.id));
   // Named after the repo: left unnamed, Herdr would call it by its branch.
-  run("space.new", { folder: wt.folder, name: wt.name, machine: "", argv: [`${bin}/with-direnv`, "claude"] });
+  run("space.new", { folder: wt.folder, name: wt.name, machine: "", argv: [`${bin}/with-direnv`, agent()] });
   const space = spaces().find((s) => !before.has(s.id))?.id;
   run("tab.new", { space, name: "setup", folder: wt.folder, argv: [`${bin}/worktree-setup`, "--close", wt.main], focus: false });
 }
@@ -137,6 +143,7 @@ export default class NewSpace extends View {
     const m = e.modifiers ?? {};
     if (k === "down" || k === "ctrl-n") this.selected = (this.selected + 1) % n;
     else if (k === "up" || k === "ctrl-p") this.selected = (this.selected + n - 1) % n;
+    else if (k === "left" || k === "right") setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
     else if (k === "enter") return this.open(cx, list[this.selected]);
     else if (/^cmd-[1-9]$/.test(k) && list[k.slice(4) - 1]) return this.open(cx, list[k.slice(4) - 1]);
     else if (k === "backspace") this.setQuery(this.query.slice(0, -1));
@@ -163,7 +170,7 @@ export default class NewSpace extends View {
         .when(i === this.selected, (s) => s.bg(t.selected))
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => this.open(cx, folder))
-        .child(div().w(20).text_color(t.dim).child(i < 9 ? `⌘${i + 1}` : ""))
+        .child(div().w(28).flex_none().whitespace_nowrap().text_color(t.dim).child(i < 9 ? `⌘${i + 1}` : ""))
         .child(div().text_color(t.foreground).whitespace_nowrap().child(name))
         .child(div().flex_1().min_w(0).text_color(t.dim).truncate().child(parent))];
     });
@@ -171,7 +178,18 @@ export default class NewSpace extends View {
     return v_flex().id("root").size_full().p(16).gap(12).text_size(13)
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
-      .child(div().text_color(t.foreground).font_semibold().child("New space"))
+      .child(h_flex().justify_between()
+        .child(div().text_color(t.foreground).font_semibold().child("New space"))
+        .child(h_flex().gap(2).children(AGENTS.map((id) => div().id(`agent-${id}`)
+          .p(5).rounded(6).cursor_pointer()
+          .when(id === agent(), (s) => s.bg(t.selected))
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => {
+            if (this.busy) return;
+            setShared(AGENT, id);
+            cx.notify();
+          })
+          .child(svg(`icons/${id}.svg`).size(16).flex_none().text_color(id === agent() ? t.accent : t.dim))))))
       .when(recent().length > 0, (s) => s.child(h_flex().px(8).py(4).rounded(6).border_1().border_color(t.input)
         .child(this.query
           ? div().text_color(t.foreground).child(this.query + "▏")

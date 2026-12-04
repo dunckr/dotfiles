@@ -88,6 +88,7 @@ link "$DOTFILES/home/.config/agents/keybindings.json" "$HOME/.claude-legend/keyb
 link "$DOTFILES/home/.config/agents/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 link "$DOTFILES/home/.config/agents/AGENTS.md" "$HOME/.claude/AGENTS.md"
 link "$DOTFILES/home/.config/agents/RTK.md" "$HOME/.claude/RTK.md"
+link "$DOTFILES/home/.config/copilot/settings.json" "$HOME/.copilot/settings.json"
 
 for skill in "$DOTFILES/home/.config/agents/skills"/*; do
   skill_name="$(basename "$skill")"
