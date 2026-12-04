@@ -78,9 +78,23 @@ add_usage() {
 add_usage 5h "$five_hour"
 add_usage 7d "$seven_day"
 
+# Claude Code only saves new usage when something runs /usage, so run it in the
+# background at most every 5 minutes. The new number shows on the next redraw.
+# Hooks are off so this doesn't look like a new session to Herdr.
+refresh_usage() {
+  local stamp="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.statusline-usage-refresh"
+  [[ -z "$(find "$stamp" -mmin -5 2>/dev/null)" ]] || return 0
+  touch "$stamp" || return 0
+
+  (nohup claude -p /usage --no-session-persistence \
+    --settings '{"disableAllHooks":true}' </dev/null >/dev/null 2>&1 &)
+}
+
 # Claude Code doesn't pass the monthly spend limit to the statusline, so read the
 # copy it saved the last time it fetched usage. Ignore one from an earlier month.
 if [[ -z "$five_hour$seven_day" ]]; then
+  refresh_usage
+
   IFS=$'\t' read -r spend_percent spend_text < <(jq -r '
     def dollars: .amount_minor / pow(10; .exponent) | floor | "$\(.)";
     def month: strftime("%Y-%m");
