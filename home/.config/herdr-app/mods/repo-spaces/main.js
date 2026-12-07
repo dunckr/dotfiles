@@ -9,7 +9,7 @@
 // Under a space's name, when it has them: its GitHub PR (from gh, by a "PR 123"
 // in its name, its branch or its commit) and its Jira ticket (from the PR title,
 // name or branch; a branch is lowercase, so it goes last: "stack-760" isn't one), on the site its direnv's JIRA_SITE or acli's config gives),
-// and while the PR is open, its checks (failed, running or passed) and Copilot's
+// and while the PR is open, whether it's approved, its checks (failed, running or passed) and Copilot's
 // review (how many of its comments are unresolved, or under review again).
 // Click one to open it.
 
@@ -76,7 +76,16 @@ async function both(a, b) {
 const PR_EVERY = 60000;
 // Sooner while its checks run, so the result shows soon after they finish.
 const PR_RUNNING_EVERY = 20000;
-const PR_FIELDS = "number,url,state,isDraft,title,statusCheckRollup";
+const PR_FIELDS = "number,url,state,isDraft,title,statusCheckRollup,reviewDecision,latestReviews";
+// Who approved an open PR, or null. GitHub's reviewDecision is empty where the repo
+// requires no review, so each reviewer's latest review decides then.
+function approvedBy(pr) {
+  const latest = (pr.latestReviews ?? []).filter((r) => r.state === "APPROVED" || r.state === "CHANGES_REQUESTED");
+  const approved = pr.reviewDecision ? pr.reviewDecision === "APPROVED"
+    : latest.length > 0 && latest.every((r) => r.state === "APPROVED");
+  if (!approved) return null;
+  return latest.filter((r) => r.state === "APPROVED").map((r) => r.author?.login).filter(Boolean);
+}
 // A PR's checks (GitHub Actions runs and commit statuses) in one: how many failed,
 // how many still run, of how many, and the failed ones' names. Null when it has none.
 function rollup(list) {
@@ -442,7 +451,7 @@ export default class Spaces extends View {
         const found = JSON.parse(r.stdout);
         const pr = list ? found[0] : found;
         const copilot = pr?.state === "OPEN" ? await this.askCopilot(pr.url, withPath, cwd, this.prs[k]?.copilot) : null;
-        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title, checks: rollup(pr.statusCheckRollup), copilot } : null;
+        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title, checks: rollup(pr.statusCheckRollup), copilot, approved: pr.state === "OPEN" ? approvedBy(pr) : null } : null;
       } else if (/no pull requests found/i.test(r.stderr)) this.prs[k] = null;
       // Anything else (offline, no gh there, not GitHub): keep what it showed.
     } catch {}
@@ -715,15 +724,19 @@ export default class Spaces extends View {
     const checks = !c ? null
       : c.fail ? chip("checks", "mods/workspace-chrome/x.svg", t.blocked, String(c.fail), `Failed: ${c.failed.join(", ")}`, `${pr.url}/checks`)
       : c.run ? chip("checks", "mods/workspace-chrome/spinner.svg", t.working, `${c.total - c.run}/${c.total}`, `${c.run} of ${c.total} checks running`, `${pr.url}/checks`, true)
-      : chip("checks", "mods/workspace-chrome/check.svg", t.ansi2, null, `All ${c.total} checks passed`, `${pr.url}/checks`);
+      : chip("checks", "circle-play", t.ansi2, null, `All ${c.total} checks passed`, `${pr.url}/checks`);
     const cp = pr?.state === "OPEN" ? pr.copilot : null;
     const copilot = !cp ? null
       : cp.asked ? chip("copilot", "mods/workspace-chrome/spinner.svg", t.working, null, "Copilot is reviewing", pr.url, true)
       : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} open Copilot ${cp.open === 1 ? "issue" : "issues"}`, `${pr.url}/files`)
       : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} Copilot issues resolved` : "Copilot left no comments", pr.url);
+    const ok = pr?.state === "OPEN" ? pr.approved : null;
+    const approved = !ok ? null
+      : chip("approved", "user-check", t.ansi2, null, ok.length ? `Approved by ${ok.join(", ")}` : "Approved", pr.url);
     const state = pr && (pr.draft && pr.state === "OPEN" ? "draft" : pr.state.toLowerCase());
     return h_flex().pl(23).gap(2).items_center()
       .when(Boolean(pr), (el) => el.child(chip("pr", "pull-request", tint, `#${pr.number}`, `${pr.title} (${state})`, pr.url)))
+      .when(Boolean(approved), (el) => el.child(approved))
       .when(Boolean(checks), (el) => el.child(checks))
       .when(Boolean(copilot), (el) => el.child(copilot))
       .when(Boolean(ticket), (el) => el.child(chip("jira", "ticket", t.ansi4, ticket, `Open ${ticket} in Jira`, `${jira}/browse/${ticket}`)));
