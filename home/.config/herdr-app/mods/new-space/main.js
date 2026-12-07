@@ -3,7 +3,7 @@
 // ~/dotfiles/bin/worktree-new), opened as a space with an agent in its first tab,
 // with install and build running in a background "setup" tab. Any other
 // folder becomes a plain space, also with the agent. Click its icon, or
-// press left/right, to pick the agent; the choice is kept, and new-space-here
+// press tab/shift-tab or left/right, to pick the agent; esc closes. The choice is kept, and new-space-here
 // (cmd-n), which does the same for the focused space's folder, uses it too. Recent folders (repos by their main checkout) are
 // listed first, sorted by path with a divider between parent folders: type to
 // fuzzy filter them, then up/down and enter, or cmd-1-9, open one. The system
@@ -143,7 +143,14 @@ export default class NewSpace extends View {
     const m = e.modifiers ?? {};
     if (k === "down" || k === "ctrl-n") this.selected = (this.selected + 1) % n;
     else if (k === "up" || k === "ctrl-p") this.selected = (this.selected + n - 1) % n;
-    else if (k === "left" || k === "right") setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
+    else if (k === "left" || k === "right" || k === "tab" || k === "shift-tab") {
+      const step = k === "left" || k === "shift-tab" ? AGENTS.length - 1 : 1;
+      setShared(AGENT, AGENTS[(AGENTS.indexOf(agent()) + step) % AGENTS.length]);
+    } else if (k === "escape") {
+      const overlay = props()?.overlay;
+      if (overlay) closeOverlay(overlay);
+      return cx.stop_propagation();
+    }
     else if (k === "enter") return this.open(cx, list[this.selected]);
     else if (/^cmd-[1-9]$/.test(k) && list[k.slice(4) - 1]) return this.open(cx, list[k.slice(4) - 1]);
     else if (k === "backspace") this.setQuery(this.query.slice(0, -1));
