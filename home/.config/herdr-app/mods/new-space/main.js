@@ -3,7 +3,7 @@
 // ~/dotfiles/bin/worktree-new), opened as a space with an agent in its first tab,
 // with install and build running in a background "setup" tab. Any other
 // folder becomes a plain space, also with the agent. Click its icon, or
-// press tab/shift-tab or left/right, to pick the agent; esc closes. The choice is kept, and new-space-here
+// press left/right or tab, to pick the agent; esc closes. The choice is kept, and new-space-here
 // (cmd-n), which does the same for the focused space's folder, uses it too. Recent folders (repos by their main checkout) are
 // listed first, sorted by path with a divider between parent folders: type to
 // fuzzy filter them, then up/down and enter, or cmd-1-9, open one. The system
@@ -98,9 +98,13 @@ export default class NewSpace extends View {
     this.query = "";
     this.handle = cx.focus_handle();
     this.handle.focus();
-    // Focus asked for in init can land before the dialog is drawn; ask again (as the picker mod does).
-    cx.timer.after(100, () => this.handle.focus());
-    cx.timer.after(600, () => this.handle.focus());
+    // Herdr's bindings take tab and esc before on_key_down sees them; these, in
+    // this dialog's key context, win over those.
+    cx.bind_keys([
+      { keystroke: "tab", action: "new_space::switch_agent", context: "NewSpace" },
+      { keystroke: "shift-tab", action: "new_space::switch_agent", context: "NewSpace" },
+      { keystroke: "escape", action: "new_space::close", context: "NewSpace" },
+    ]);
   }
 
   // Closing the overlay ends this copy and its tasks, so it closes last.
@@ -142,18 +146,11 @@ export default class NewSpace extends View {
     if (this.busy) return;
     const list = this.shown();
     const n = list.length + 1; // the matching folders, then the button
+    const k = e.keystroke;
     const m = e.modifiers ?? {};
-    const k = e.key === "tab" ? (m.shift ? "shift-tab" : "tab") : e.key === "escape" ? "escape" : e.keystroke;
     if (k === "down" || k === "ctrl-n") this.selected = (this.selected + 1) % n;
     else if (k === "up" || k === "ctrl-p") this.selected = (this.selected + n - 1) % n;
-    else if (k === "left" || k === "right" || k === "tab" || k === "shift-tab") {
-      const step = k === "left" || k === "shift-tab" ? AGENTS.length - 1 : 1;
-      setShared(AGENT, AGENTS[(AGENTS.indexOf(agent()) + step) % AGENTS.length]);
-    } else if (k === "escape") {
-      const overlay = props()?.overlay;
-      if (overlay) closeOverlay(overlay);
-      return cx.stop_propagation();
-    }
+    else if (k === "left" || k === "right") setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
     else if (k === "enter") return this.open(cx, list[this.selected]);
     else if (/^cmd-[1-9]$/.test(k) && list[k.slice(4) - 1]) return this.open(cx, list[k.slice(4) - 1]);
     else if (k === "backspace") this.setQuery(this.query.slice(0, -1));
@@ -187,7 +184,16 @@ export default class NewSpace extends View {
     const button = this.selected === list.length;
     return v_flex().id("root").size_full().p(16).gap(12).text_size(13)
       .track_focus(this.handle)
+      .key_context("NewSpace")
       .on_key_down((e, cx) => this.key(e, cx))
+      .on_action("new_space::switch_agent", (_e, cx) => {
+        if (this.busy) return;
+        setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
+        cx.notify();
+      })
+      .on_action("new_space::close", () => {
+        if (!this.busy && props()?.overlay) closeOverlay(props().overlay);
+      })
       .child(h_flex().justify_between()
         .child(div().text_color(t.foreground).font_semibold().child("New space"))
         .child(h_flex().gap(2).children(AGENTS.map((id) => div().id(`agent-${id}`)
