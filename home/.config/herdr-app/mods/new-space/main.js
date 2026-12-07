@@ -98,6 +98,9 @@ export default class NewSpace extends View {
     this.query = "";
     this.handle = cx.focus_handle();
     this.handle.focus();
+    // Focus asked for in init can land before the dialog is drawn; ask again (as the picker mod does).
+    cx.timer.after(100, () => this.handle.focus());
+    cx.timer.after(600, () => this.handle.focus());
   }
 
   // Closing the overlay ends this copy and its tasks, so it closes last.
@@ -139,8 +142,8 @@ export default class NewSpace extends View {
     if (this.busy) return;
     const list = this.shown();
     const n = list.length + 1; // the matching folders, then the button
-    const k = e.keystroke;
     const m = e.modifiers ?? {};
+    const k = e.key === "tab" ? (m.shift ? "shift-tab" : "tab") : e.key === "escape" ? "escape" : e.keystroke;
     if (k === "down" || k === "ctrl-n") this.selected = (this.selected + 1) % n;
     else if (k === "up" || k === "ctrl-p") this.selected = (this.selected + n - 1) % n;
     else if (k === "left" || k === "right" || k === "tab" || k === "shift-tab") {
