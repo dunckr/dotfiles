@@ -3,8 +3,9 @@
 // ~/dotfiles/bin/worktree-new), opened as a space with an agent in its first tab,
 // with install and build running in a background "setup" tab. Any other
 // folder becomes a plain space, also with the agent. Click its icon, or
-// press left/right or tab, to pick the agent; esc closes. The choice is kept, and new-space-here
-// (cmd-n), which does the same for the focused space's folder, uses it too. Recent folders (repos by their main checkout) are
+// press left/right or tab, to pick the agent; esc closes. It starts on claude
+// each time; the agent a space opens with is kept for new-space-here (cmd-n),
+// which does the same for the focused space's folder. Recent folders (repos by their main checkout) are
 // listed first, sorted by path with a divider between parent folders: type to
 // fuzzy filter them, then up/down and enter, or cmd-1-9, open one. The system
 // picker only opens from a click or keypress, hence the button.
@@ -14,7 +15,7 @@ import { closeOverlay, exec, home, notify, pickFolder, props, run, setShared, sh
 
 const RECENT = "new-space.recent";
 const AGENT = "new-space.agent";
-const AGENTS = ["claude", "copilot"];
+const AGENTS = ["claude", "copilot", "codex"];
 const KEEP = 50;
 const SHOW = 8;
 
@@ -72,13 +73,17 @@ function forget(folder) {
 }
 
 // Kept in step with new-space-here/main.js.
-const agent = () => (shared(AGENT) === "copilot" ? "copilot" : "claude");
 // An admin setting turns Copilot's default model in settings.json into "auto";
 // a --model flag on the command line still counts.
-const command = () => (agent() === "copilot" ? ["copilot", "--model", "gemini-4-neon"] : ["claude"]);
+const COMMANDS = {
+  claude: ["claude"],
+  copilot: ["copilot", "--model", "gemini-4-neon"],
+  codex: ["codex"],
+};
 
 // Kept in step with new-space-here/main.js.
-async function openSpace(folder) {
+async function openSpace(folder, agent) {
+  const command = () => COMMANDS[agent] ?? COMMANDS.claude;
   const bin = `${home()}/dotfiles/bin`;
   const r = await exec(`${bin}/worktree-new`, [folder], { timeout: 180_000 });
   if (r.code === 2) {
@@ -99,13 +104,14 @@ export default class NewSpace extends View {
   init(_props, cx) {
     this.selected = 0;
     this.query = "";
+    this.agent = "claude";
     this.handle = cx.focus_handle();
     this.handle.focus();
     // Herdr's bindings take tab and esc before on_key_down sees them; these, in
     // this dialog's key context, win over those.
     cx.bind_keys([
-      { keystroke: "tab", action: "new_space::switch_agent", context: "NewSpace" },
-      { keystroke: "shift-tab", action: "new_space::switch_agent", context: "NewSpace" },
+      { keystroke: "tab", action: "new_space::next_agent", context: "NewSpace" },
+      { keystroke: "shift-tab", action: "new_space::previous_agent", context: "NewSpace" },
       { keystroke: "escape", action: "new_space::close", context: "NewSpace" },
     ]);
   }
@@ -126,14 +132,20 @@ export default class NewSpace extends View {
       if (folder) {
         this.status = "Making worktree…";
         cx.notify();
+        setShared(AGENT, this.agent);
         try {
-          await openSpace(folder);
+          await openSpace(folder, this.agent);
         } catch (e) {
           notify({ title: "Couldn't make a worktree", body: String(e?.message ?? e), level: "error" });
         }
       }
       if (overlay) closeOverlay(overlay);
     });
+  }
+
+  switchAgent(step) {
+    const i = AGENTS.indexOf(this.agent);
+    this.agent = AGENTS[(i + step + AGENTS.length) % AGENTS.length];
   }
 
   shown() {
@@ -153,7 +165,8 @@ export default class NewSpace extends View {
     const m = e.modifiers ?? {};
     if (k === "down" || k === "ctrl-n") this.selected = (this.selected + 1) % n;
     else if (k === "up" || k === "ctrl-p") this.selected = (this.selected + n - 1) % n;
-    else if (k === "left" || k === "right") setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
+    else if (k === "left") this.switchAgent(-1);
+    else if (k === "right") this.switchAgent(1);
     else if (k === "enter") return this.open(cx, list[this.selected]);
     else if (/^cmd-[1-9]$/.test(k) && list[k.slice(4) - 1]) return this.open(cx, list[k.slice(4) - 1]);
     else if (k === "backspace") this.setQuery(this.query.slice(0, -1));
@@ -189,9 +202,14 @@ export default class NewSpace extends View {
       .track_focus(this.handle)
       .key_context("NewSpace")
       .on_key_down((e, cx) => this.key(e, cx))
-      .on_action("new_space::switch_agent", (_e, cx) => {
+      .on_action("new_space::next_agent", (_e, cx) => {
         if (this.busy) return;
-        setShared(AGENT, agent() === "claude" ? "copilot" : "claude");
+        this.switchAgent(1);
+        cx.notify();
+      })
+      .on_action("new_space::previous_agent", (_e, cx) => {
+        if (this.busy) return;
+        this.switchAgent(-1);
         cx.notify();
       })
       .on_action("new_space::close", () => {
@@ -201,14 +219,15 @@ export default class NewSpace extends View {
         .child(div().text_color(t.foreground).font_semibold().child("New space"))
         .child(h_flex().gap(2).children(AGENTS.map((id) => div().id(`agent-${id}`)
           .p(5).rounded(6).cursor_pointer()
-          .when(id === agent(), (s) => s.bg(t.selected))
+          .when(id === this.agent, (s) => s.bg(t.selected))
           .hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => {
             if (this.busy) return;
-            setShared(AGENT, id);
+            this.agent = id;
             cx.notify();
           })
-          .child(svg(`icons/${id}.svg`).size(16).flex_none().text_color(id === agent() ? t.accent : t.dim))))))
+          // Herdr's codex.svg is a full-colour tile, which a tint fills in solid.
+          .child(svg(id === "codex" ? "mods/new-space/codex.svg" : `icons/${id}.svg`).size(16).flex_none().text_color(id === this.agent ? t.accent : t.dim))))))
       .when(recent().length > 0, (s) => s.child(h_flex().px(8).py(4).rounded(6).border_1().border_color(t.input)
         .child(this.query
           ? div().text_color(t.foreground).child(this.query + "▏")

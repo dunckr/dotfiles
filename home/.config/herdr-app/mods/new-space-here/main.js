@@ -18,13 +18,17 @@ function remember(folder) {
 }
 
 // Kept in step with new-space/main.js.
-const agent = () => (shared(AGENT) === "copilot" ? "copilot" : "claude");
 // An admin setting turns Copilot's default model in settings.json into "auto";
 // a --model flag on the command line still counts.
-const command = () => (agent() === "copilot" ? ["copilot", "--model", "gemini-4-neon"] : ["claude"]);
+const COMMANDS = {
+  claude: ["claude"],
+  copilot: ["copilot", "--model", "gemini-4-neon"],
+  codex: ["codex"],
+};
 
 // Kept in step with new-space/main.js.
-async function openSpace(folder) {
+async function openSpace(folder, agent) {
+  const command = () => COMMANDS[agent] ?? COMMANDS.claude;
   const bin = `${home()}/dotfiles/bin`;
   const r = await exec(`${bin}/worktree-new`, [folder], { timeout: 180_000 });
   if (r.code === 2) {
@@ -59,7 +63,7 @@ export default class NewSpaceHere extends View {
     cx.spawn(async () => {
       if (folder) {
         try {
-          await openSpace(folder);
+          await openSpace(folder, shared(AGENT));
         } catch (e) {
           notify({ title: "Couldn't make a worktree", body: String(e?.message ?? e), level: "error" });
         }
