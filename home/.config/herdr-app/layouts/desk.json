@@ -3,6 +3,7 @@
   "type": "row",
   "titlebar": "none",
   "traffic_lights": [12, 16],
+  "toast": "corner-toast",
   "theme": "warm",
   "background": "canvas",
   "terminal_padding": [0, 0],

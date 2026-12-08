@@ -1,7 +1,7 @@
 #!/bin/bash
 # Claude Code statusline: "dir on branch [model] context%", then on the right
 # "5h used% / 7d used%". Accounts with a monthly spend limit show
-# "month $used of $limit" there instead.
+# "month $used of $limit" there instead, or "month $used" with no limit.
 # Configured from home/.config/agents/settings.json. Colors are One Dark Vivid.
 
 set -uo pipefail
@@ -104,8 +104,10 @@ if [[ -z "$five_hour$seven_day" ]]; then
     | select(. != null and (.fetchedAtMs / 1000 | month) == (now | month))
     | .utilization
     | select(.five_hour == null and .seven_day == null)
-    | .spend | select(.used != null and .limit != null)
-    | [.percent, "\(.used | dollars) of \(.limit | dollars)"] | @tsv
+    | .spend | select(.used != null)
+    | if .limit == null then [0, (.used | dollars)]
+      else [.percent, "\(.used | dollars) of \(.limit | dollars)"] end
+    | @tsv
   ' "${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" 2>/dev/null)
 
   add_usage month "${spend_percent:-}" "${spend_text:-}"
