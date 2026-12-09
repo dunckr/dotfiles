@@ -75,6 +75,7 @@
     "ctrl-9": "tab.select:9"
   },
   "terminal": {
+    "cmd-q": "app.quit",
     "cmd-f": "send:\u001b[102;9u",
     "cmd-shift-f": "terminal.search",
     "cmd-c": "terminal.copy",
