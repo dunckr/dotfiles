@@ -1,12 +1,16 @@
 dotfiles="$HOME/dotfiles"
 
-# brew
-if type brew &>/dev/null; then
-  FPATH=$(brew --prefix)/share/zsh/site-functions:$FPATH
-
-  autoload -Uz compinit
-  compinit
+# completions: one compinit, with the full check at most once a day. Two
+# compinits with different fpaths rebuilt the dump on every shell (~0.6s),
+# which Herdr pays before each agent, tab and pane.
+: ${HOMEBREW_PREFIX:=/opt/homebrew}
+if [[ -d $HOMEBREW_PREFIX ]]; then
+  FPATH=$HOMEBREW_PREFIX/share/zsh-completions:$HOMEBREW_PREFIX/share/zsh/site-functions:$FPATH
 fi
+autoload -Uz compinit
+fresh_dump=(~/.zcompdump(N.mh-24))
+if (( $#fresh_dump )); then compinit -C; else compinit; fi
+unset fresh_dump
 
 # locals
 [ -s "$HOME/.zshrc.local" ] && . "$HOME/.zshrc.local"
@@ -282,7 +286,7 @@ alias secret_key="ruby -e \"require 'securerandom';puts SecureRandom.hex(64)\""
 
 # go
 export PATH=$PATH:/usr/local/opt/go/libexec
-export PATH=$PATH:$(go env GOPATH)/bin
+export PATH=$PATH:${GOPATH:-$HOME/go}/bin
 
 # commands
 alias serve="python -m http.server"
@@ -415,13 +419,6 @@ export PATH=$PATH:$ANDROID_SDK_ROOT/platform-tools
 
 # Commandline Path is determined by version "/cmdline-tools/[VERSION]/bin" latest is the default from Android studio but please check you setup within the SDK Manager
 export PATH=$PATH:$ANDROID_SDK_ROOT/cmdline-tools/latest/bin
-
-if type brew &>/dev/null; then
-    FPATH=$(brew --prefix)/share/zsh-completions:$FPATH
-
-    autoload -Uz compinit
-    compinit
-fi
 
 # Telemetry
 export NEXT_TELEMETRY_DISABLED=1
