@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Clears caches that rebuild on their own: package managers, Cypress, Xcode,
+# Docker (no volumes), Python/ML and headless browser binaries.
+#
+#   clean-caches [-n]
+#
+# -n lists each cache and its size without removing anything.
+set -uo pipefail
+export PATH="/opt/homebrew/bin:$PATH"
+
+dry=false
+[[ "${1:-}" == -n ]] && dry=true
+
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# Paths under $HOME that are safe to remove outright.
+paths=(
+  Library/Caches/Yarn
+  Library/Caches/Cypress
+  Library/Caches/pip
+  Library/Caches/ms-playwright
+  Library/Caches/ms-playwright-mcp
+  Library/Developer/Xcode/DerivedData
+  "Library/Developer/Xcode/iOS DeviceSupport"
+  .cache/huggingface
+  .cache/uv
+  .cache/puppeteer
+  .cache/agent-browser
+)
+
+if $dry; then
+  for p in "${paths[@]}" .npm Library/pnpm; do
+    [[ -e "$HOME/$p" ]] && printf '%s\t~/%s\n' "$(du -sh "$HOME/$p" 2>/dev/null | cut -f1)" "$p"
+  done
+  has docker && docker system df 2>/dev/null
+  exit 0
+fi
+
+before="$(df -k "$HOME" | awk 'NR==2 {print $4}')"
+
+has yarn && yarn cache clean >/dev/null 2>&1
+has npm && npm cache clean --force >/dev/null 2>&1 && echo "cleared  npm"
+has pnpm && pnpm store prune >/dev/null 2>&1 && echo "pruned   pnpm store"
+for p in "${paths[@]}"; do
+  [[ -e "$HOME/$p" ]] || continue
+  rm -rf "${HOME:?}/$p" && echo "removed  ~/$p"
+done
+has xcrun && xcrun simctl delete unavailable 2>/dev/null && echo "removed  unavailable simulators"
+has docker && docker info >/dev/null 2>&1 && docker system prune -f >/dev/null && echo "pruned   docker"
+
+echo "freed $((($(df -k "$HOME" | awk 'NR==2 {print $4}') - before) / 1024)) MB"
