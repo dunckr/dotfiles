@@ -3,24 +3,30 @@
 # --env-only; Herdr's new-space mods then run it in full in a background
 # "setup" tab with --close. It also works by hand from inside a worktree.
 #
-#   worktree-setup [--env-only] [--close] [main-checkout]
+#   worktree-setup [--env-only] [--update] [--close] [main-checkout]
 #
 # 1. Copies the main checkout's ignored local config (.env*, .envrc,
 #    .claude/settings.local.json), keeping each file's relative path.
 #    Files already present are left alone. --env-only stops here.
-# 2. Loads the folder's direnv environment.
+# 2. With --update, fetches the origin default branch and fast-forwards this
+#    branch to it, but only while the branch has no commits of its own. If the
+#    fast-forward can't run (edits in the way, no network), it warns and goes on.
+#    Also loads the folder's direnv environment.
 # 3. Installs dependencies from whichever lockfile is present.
 # 4. Runs $WORKTREE_SETUP <main-checkout> if direnv set it, for per-project
 #    steps like codegen and builds (e.g. ~/legend/.envrc).
 # 5. With --close, closes its own Herdr tab once everything succeeds. A failed
 #    step leaves the tab open to show the error.
 set -euo pipefail
+export PATH="/opt/homebrew/bin:$PATH" # Herdr's PATH may lack Homebrew
 
 env_only=false
+update=false
 close=false
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --env-only) env_only=true ;;
+    --update) update=true ;;
     --close) close=true ;;
     *) echo "worktree-setup: unknown option $1" >&2; exit 1 ;;
   esac
@@ -55,6 +61,19 @@ done < <(find "$main" \
 
 $envrc_copied && command -v direnv >/dev/null 2>&1 && direnv allow "$here"
 $env_only && exit 0
+
+if $update; then
+  base="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  step "Updating from $base"
+  # No ssh overrides: per-repo identities (core.sshCommand) must apply.
+  if ! timeout 60 git fetch --quiet origin "${base#origin/}"; then
+    echo "  fetch failed, staying on the local $base"
+  elif git merge-base --is-ancestor HEAD "$base"; then
+    git merge --ff-only --quiet "$base" || echo "  couldn't fast-forward to $base, left as is"
+  else
+    echo "  branch has its own commits, left as is"
+  fi
+fi
 
 if command -v direnv >/dev/null 2>&1; then
   eval "$(direnv export bash 2>/dev/null)"

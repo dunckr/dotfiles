@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Makes a new worktree of the repo containing <folder>, off the freshly fetched
-# origin default branch, on a generated branch, with the main checkout's local
-# config copied in. Herdr's new-space mods call it; the slow part (install,
-# build) is left to worktree-setup.
+# Makes a new worktree of the repo containing <folder>, off the local copy of
+# the origin default branch, on a generated branch, with the main checkout's
+# local config copied in. Herdr's new-space mods call it; the slow parts (fetch,
+# install, build) are left to worktree-setup --update so the space opens at once.
 #
 #   worktree-new <folder>
 #
@@ -22,11 +22,9 @@ dir=""
 command -v direnv >/dev/null && dir="$(direnv exec "$main" printenv WORKTREE_DIR 2>/dev/null || true)"
 root="${dir:-$HOME/.herdr/worktrees}/$repo"
 
-# No ssh overrides: per-repo identities (core.sshCommand) must apply.
+# No fetch here: it costs ~2s of network before the space can open.
 base="$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
-if ! timeout 60 git -C "$main" fetch --quiet origin "${base#origin/}" >&2; then
-  base=main
-fi
+git -C "$main" rev-parse --verify --quiet "$base^{commit}" >/dev/null || base=main
 
 adjectives=(brave calm clever eager gentle happy keen lucky quiet swift witty bold)
 nouns=(otter falcon maple comet harbor willow ember lynx pebble heron cedar orbit)
