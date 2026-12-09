@@ -76,7 +76,7 @@ async function both(a, b) {
 const PR_EVERY = 60000;
 // Sooner while its checks run, so the result shows soon after they finish.
 const PR_RUNNING_EVERY = 20000;
-const PR_FIELDS = "number,url,state,isDraft,title,statusCheckRollup,reviewDecision,latestReviews";
+const PR_FIELDS = "number,url,headRefName,state,isDraft,title,statusCheckRollup,reviewDecision,latestReviews";
 // Who approved an open PR, or null. GitHub's reviewDecision is empty where the repo
 // requires no review, so each reviewer's latest review decides then.
 function approvedBy(pr) {
@@ -102,8 +102,8 @@ function rollup(list) {
 }
 // Copilot's reviews and the comment threads they started, and whether it's asked to review again.
 const COPILOT_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
-  + "reviewRequests(first:20){nodes{requestedReviewer{... on Bot{login}}}} reviews(last:50){nodes{id author{login}}} "
-  + "reviewThreads(last:100){nodes{isResolved comments(first:1){nodes{author{login}}}}}}}}";
+  + "reviewRequests(first:20){nodes{requestedReviewer{... on Bot{login}}}} reviews(last:50){nodes{id url author{login}}} "
+  + "reviewThreads(last:100){nodes{isResolved comments(first:1){nodes{url createdAt author{login}}}}}}}}";
 const isCopilot = (login) => /copilot/i.test(login ?? "");
 // Copilot's open issues as of its last review: every thread it started, in any review,
 // that's still unresolved (a new review lists earlier open ones again but doesn't
@@ -113,7 +113,11 @@ function copilotOf(pr) {
   const reviewed = (pr?.reviews?.nodes ?? []).some((r) => isCopilot(r.author?.login));
   if (!reviewed) return asked ? { asked, open: 0, total: 0 } : null;
   const threads = (pr.reviewThreads?.nodes ?? []).filter((t) => isCopilot(t.comments?.nodes?.[0]?.author?.login));
-  return { asked, open: threads.filter((t) => !t.isResolved).length, total: threads.length };
+  const open = threads.filter((t) => !t.isResolved);
+  // Where the chip links: the newest open issue, else the newest issue, else its last review.
+  const newest = (ts) => ts.map((t) => t.comments.nodes[0]).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.url;
+  const url = newest(open) ?? newest(threads) ?? pr.reviews.nodes.filter((r) => isCopilot(r.author?.login)).at(-1)?.url;
+  return { asked, open: open.length, total: threads.length, url };
 }
 // What a space's PR is found by: a number in its name or session ("PR 380 FOC-1442"),
 // else its branch, else (detached) its commit. The trunk has none.
@@ -451,7 +455,8 @@ export default class Spaces extends View {
         const found = JSON.parse(r.stdout);
         const pr = list ? found[0] : found;
         const copilot = pr?.state === "OPEN" ? await this.askCopilot(pr.url, withPath, cwd, this.prs[k]?.copilot) : null;
-        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title, checks: rollup(pr.statusCheckRollup), copilot, approved: pr.state === "OPEN" ? approvedBy(pr) : null } : null;
+        this.prs[k] = pr ? { number: pr.number, url: pr.url, state: pr.state, draft: pr.isDraft, title: pr.title,
+          actions: `${pr.url.replace(/\/pull\/\d+$/, "")}/actions?query=${encodeURIComponent(`branch:${pr.headRefName}`)}`, checks: rollup(pr.statusCheckRollup), copilot, approved: pr.state === "OPEN" ? approvedBy(pr) : null } : null;
       } else if (/no pull requests found/i.test(r.stderr)) this.prs[k] = null;
       // Anything else (offline, no gh there, not GitHub): keep what it showed.
     } catch {}
@@ -722,14 +727,14 @@ export default class Spaces extends View {
     // Checks only matter while the PR is open.
     const c = pr?.state === "OPEN" ? pr.checks : null;
     const checks = !c ? null
-      : c.fail ? chip("checks", "mods/workspace-chrome/x.svg", t.blocked, String(c.fail), `Failed: ${c.failed.join(", ")}`, `${pr.url}/checks`)
-      : c.run ? chip("checks", "mods/workspace-chrome/spinner.svg", t.working, `${c.total - c.run}/${c.total}`, `${c.run} of ${c.total} checks running`, `${pr.url}/checks`, true)
-      : chip("checks", "circle-play", t.ansi2, null, `All ${c.total} checks passed`, `${pr.url}/checks`);
+      : c.fail ? chip("checks", "mods/workspace-chrome/x.svg", t.blocked, String(c.fail), `Failed: ${c.failed.join(", ")}`, pr.actions ?? `${pr.url}/checks`)
+      : c.run ? chip("checks", "mods/workspace-chrome/spinner.svg", t.working, `${c.total - c.run}/${c.total}`, `${c.run} of ${c.total} checks running`, pr.actions ?? `${pr.url}/checks`, true)
+      : chip("checks", "circle-play", t.ansi2, null, `All ${c.total} checks passed`, pr.actions ?? `${pr.url}/checks`);
     const cp = pr?.state === "OPEN" ? pr.copilot : null;
     const copilot = !cp ? null
       : cp.asked ? chip("copilot", "mods/workspace-chrome/spinner.svg", t.working, null, "Copilot is reviewing", pr.url, true)
-      : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} open Copilot ${cp.open === 1 ? "issue" : "issues"}`, `${pr.url}/files`)
-      : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} Copilot issues resolved` : "Copilot left no comments", pr.url);
+      : cp.open ? chip("copilot", "copilot", t.ansi3, String(cp.open), `${cp.open} open Copilot ${cp.open === 1 ? "issue" : "issues"}`, cp.url ?? pr.url)
+      : chip("copilot", "copilot", t.ansi2, null, cp.total ? `All ${cp.total} Copilot issues resolved` : "Copilot left no comments", cp.url ?? pr.url);
     const ok = pr?.state === "OPEN" ? pr.approved : null;
     const approved = !ok ? null
       : chip("approved", "user-check", t.ansi2, null, ok.length ? `Approved by ${ok.join(", ")}` : "Approved", pr.url);
