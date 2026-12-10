@@ -45,7 +45,13 @@ if git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 if [[ -n "$model" ]]; then
-  status="${status} ${grey}[${reset}${blue}${model}${reset}${grey}]${reset}"
+  # Red with a warning when running on Fable
+  case "$model" in
+    *[Ff]able*) model_text="${red}⚠ ${model}${reset}" ;;
+    *) model_text="${blue}${model}${reset}" ;;
+  esac
+
+  status="${status} ${grey}[${reset}${model_text}${grey}]${reset}"
 fi
 
 if [[ -n "$remaining" ]]; then
@@ -116,6 +122,8 @@ fi
 # Push the usage to the right edge. Claude Code sets COLUMNS and needs 4 of them
 # for its own spacing. Without room for a gap, the usage follows the rest.
 if [[ -n "$usage" ]]; then
+  # Count characters, not bytes, so the ⚠ counts as one column
+  LC_ALL=en_US.UTF-8
   plain="$(sed $'s/\033\\[[0-9;]*m//g' <<<"${status}${usage}")"
   gap=$((${COLUMNS:-0} - 4 - ${#plain}))
 
