@@ -1,10 +1,11 @@
 // Opened by cmd-n (keys.json): a new space on a fresh worktree of the repo the
 // focused space is in, like new-space (cmd-shift-n) without the folder picker.
 // Outside a git repo it opens a plain space in the same folder. Either way the
-// first tab starts the agent last picked in new-space, or claude.
+// first tab starts the same agent as the focused space, else the agent last
+// picked in new-space, else claude.
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { closeOverlay, exec, focused, home, notify, panes, props, run, setShared, shared, spaces, theme } from "herdr";
+import { agents, closeOverlay, exec, focused, home, notify, panes, props, run, setShared, shared, spaces, theme } from "herdr";
 
 // Shared with new-space, which lists these.
 const RECENT = "new-space.recent";
@@ -57,14 +58,30 @@ function currentFolder() {
   return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || space.folder || null;
 }
 
+// The focused space's agent, preferring the one in the shown tab, as a
+// COMMANDS key; null when the space runs none.
+function currentAgent() {
+  const f = focused();
+  const space = f?.space ?? spaces().find((s) => s.active)?.id;
+  const list = agents().filter((a) => a.space === space && !a.address?.includes("/"));
+  const a = list.find((a) => a.tab === f?.tab) ?? list[0];
+  const id = `${a?.app ?? ""} ${a?.program?.key ?? ""} ${a?.program?.name ?? ""}`;
+  if (/codex/i.test(id)) return "codex";
+  if (/antigravity|\bagy\b/i.test(id)) return "antigravity";
+  if (/copilot/i.test(id)) return "copilot";
+  if (/claude/i.test(id)) return "claude";
+  return null;
+}
+
 export default class NewSpaceHere extends View {
   init(_props, cx) {
     const folder = currentFolder();
+    const agent = currentAgent() ?? shared(AGENT);
     this.status = folder ? `New worktree of ${folder.replace(home(), "~")}…` : "No folder to copy";
     cx.spawn(async () => {
       if (folder) {
         try {
-          await openSpace(folder, shared(AGENT));
+          await openSpace(folder, agent);
         } catch (e) {
           notify({ title: "Couldn't make a worktree", body: String(e?.message ?? e), level: "error" });
         }
