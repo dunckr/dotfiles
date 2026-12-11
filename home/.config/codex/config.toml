@@ -1,0 +1,7 @@
+personality = "pragmatic"
+model = "gpt-6.3-astra"
+model_reasoning_effort = "medium"
+# Same as starting codex with --approve-for-me.
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+approvals_reviewer = "auto_review"
