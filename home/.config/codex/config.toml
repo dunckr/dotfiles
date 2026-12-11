@@ -5,3 +5,7 @@ model_reasoning_effort = "medium"
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
 approvals_reviewer = "auto_review"
+
+[tui]
+# Like bin/claude-statusline: limits that the account doesn't have are left out.
+status_line = ["project-name", "git-branch", "model-with-reasoning", "context-remaining", "five-hour-limit", "weekly-limit", "monthly-limit"]
