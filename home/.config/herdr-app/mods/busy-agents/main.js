@@ -100,8 +100,17 @@ function shellsByParent(ps) {
   return shells;
 }
 
+// Codex and Antigravity use new-space's one-color glyphs, as its agent picker
+// does. Kept in step with repo-spaces/main.js.
+function withOwnIcon(p) {
+  const id = `${p?.key ?? ""} ${p?.name ?? ""}`;
+  const own = /codex/i.test(id) ? "codex" : /antigravity|\bagy\b/i.test(id) ? "antigravity" : null;
+  return own ? { ...p, icon: `mods/new-space/${own}.svg`, tint: true } : p;
+}
+
 // The agent's icon from the app's program table: a one-color glyph or a picture.
-function icon(p, size, color) {
+function icon(prog, size, color) {
+  const p = withOwnIcon(prog);
   if (!p?.icon) return null;
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }

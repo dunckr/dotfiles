@@ -141,6 +141,14 @@ const openUrl = (url) => exec(window()?.platform === "windows" ? "explorer" : wi
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
+// Codex and Antigravity use new-space's one-color glyphs, as its agent picker
+// does. Kept in step with busy-agents/main.js.
+function withOwnIcon(p) {
+  const id = `${p?.key ?? ""} ${p?.name ?? ""}`;
+  const own = /codex/i.test(id) ? "codex" : /antigravity|\bagy\b/i.test(id) ? "antigravity" : null;
+  return own ? { ...p, icon: `mods/new-space/${own}.svg`, tint: true } : p;
+}
+
 // A space's session name, as the agents list reads it: its agent tab's name
 // when someone named it, else the agent's own title (a Claude session's name).
 // clean, leadPanes and title are copied from Herdr's agents mod.
@@ -851,7 +859,7 @@ export default class Spaces extends View {
     // Each space's first agent other than Claude, read once for all rows.
     this.programs = new Map();
     for (const a of agents()) {
-      const p = a.program;
+      const p = withOwnIcon(a.program);
       if (p?.icon && !/claude/i.test(`${p.key ?? ""} ${p.name ?? ""}`) && !this.programs.has(a.space)) this.programs.set(a.space, p);
     }
     const list = this.grouped(t, collapsed);

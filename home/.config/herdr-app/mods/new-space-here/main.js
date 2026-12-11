@@ -24,6 +24,7 @@ const COMMANDS = {
   claude: ["claude"],
   copilot: ["copilot", "--model", "gemini-4-neon"],
   codex: ["codex"],
+  antigravity: ["agy"],
 };
 
 // Kept in step with new-space/main.js.

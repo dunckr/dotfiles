@@ -15,7 +15,10 @@ import { closeOverlay, exec, home, notify, pickFolder, props, run, setShared, sh
 
 const RECENT = "new-space.recent";
 const AGENT = "new-space.agent";
-const AGENTS = ["claude", "copilot", "codex"];
+const AGENTS = ["claude", "copilot", "codex", "antigravity"];
+// Herdr's codex.svg is a full-colour tile, which a tint fills in solid, and it
+// has no Antigravity icon, so these two use one-colour glyphs kept here.
+const OWN_ICONS = ["codex", "antigravity"];
 const KEEP = 50;
 const SHOW = 8;
 
@@ -79,6 +82,7 @@ const COMMANDS = {
   claude: ["claude"],
   copilot: ["copilot", "--model", "gemini-4-neon"],
   codex: ["codex"],
+  antigravity: ["agy"],
 };
 
 // Kept in step with new-space-here/main.js.
@@ -226,8 +230,7 @@ export default class NewSpace extends View {
             this.agent = id;
             cx.notify();
           })
-          // Herdr's codex.svg is a full-colour tile, which a tint fills in solid.
-          .child(svg(id === "codex" ? "mods/new-space/codex.svg" : `icons/${id}.svg`).size(16).flex_none().text_color(id === this.agent ? t.accent : t.dim))))))
+          .child(svg(OWN_ICONS.includes(id) ? `mods/new-space/${id}.svg` : `icons/${id}.svg`).size(16).flex_none().text_color(id === this.agent ? t.accent : t.dim))))))
       .when(recent().length > 0, (s) => s.child(h_flex().px(8).py(4).rounded(6).border_1().border_color(t.input)
         .child(this.query
           ? div().text_color(t.foreground).child(this.query + "▏")
