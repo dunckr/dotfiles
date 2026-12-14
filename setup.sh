@@ -82,7 +82,7 @@ link "$DOTFILES/home/.config/herdr-app/mods/busy-agents" "$HOME/.config/herdr-ap
 link "$DOTFILES/home/.config/herdr-app/mods/repo-spaces" "$HOME/.config/herdr-app/mods/repo-spaces"
 link "$DOTFILES/home/.config/herdr-app/mods/close" "$HOME/.config/herdr-app/mods/close"
 link "$DOTFILES/home/.config/agents/settings.json" "$HOME/.claude/settings.json"
-# herdr sends cmd-k as meta+k, bound here to voice (see herdr-app/keys.json)
+# herdr sends cmd-k as ctrl+space, push-to-talk in claude and copilot (see herdr-app/keys.json)
 link "$DOTFILES/home/.config/agents/keybindings.json" "$HOME/.claude/keybindings.json"
 link "$DOTFILES/home/.config/agents/keybindings.json" "$HOME/.claude-legend/keybindings.json"
 link "$DOTFILES/home/.config/agents/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
@@ -90,6 +90,7 @@ link "$DOTFILES/home/.config/agents/AGENTS.md" "$HOME/.claude/AGENTS.md"
 link "$DOTFILES/home/.config/agents/RTK.md" "$HOME/.claude/RTK.md"
 link "$DOTFILES/home/.config/copilot/settings.json" "$HOME/.copilot/settings.json"
 link "$DOTFILES/home/.config/copilot/settings.json" "$HOME/.copilot-legend/settings.json"
+link "$DOTFILES/home/.config/antigravity/keybindings.json" "$HOME/.gemini/antigravity-cli/keybindings.json"
 link "$DOTFILES/home/.config/codex/config.toml" "$HOME/.codex/config.toml"
 
 for skill in "$DOTFILES/home/.config/agents/skills"/*; do

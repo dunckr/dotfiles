@@ -9,3 +9,7 @@ approvals_reviewer = "auto_review"
 [tui]
 # Like bin/claude-statusline: limits that the account doesn't have are left out.
 status_line = ["project-name", "git-branch", "model-with-reasoning", "context-remaining", "five-hour-limit", "weekly-limit", "monthly-limit"]
+
+# herdr sends cmd-k as ctrl-space (see herdr-app/keys.json); codex has no dictation, so it starts a voice conversation
+[tui.keymap.chat]
+toggle_voice = ["f8", "ctrl-space"]

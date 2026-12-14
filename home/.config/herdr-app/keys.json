@@ -87,6 +87,6 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015",
-    "cmd-k": "send:\u001bk"
+    "cmd-k": "send:\u001b[32;5u"
   }
 }
