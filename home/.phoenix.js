@@ -3,9 +3,14 @@ Phoenix.set({
   openAtLogin: true,
 });
 
+// An app left running with no window (closed with cmd+w) gets `open -a`, which reopens one like a Dock click
 const bindLaunch = (appName, key, modifiers) =>
   Key.on(key, modifiers, () => {
     const app = App.launch(appName);
+    if (!app.windows().some((w) => w.isNormal())) {
+      Task.run('/usr/bin/open', ['-a', appName]);
+      return;
+    }
     app.isActive() ? app.hide() : app.focus();
   });
 
