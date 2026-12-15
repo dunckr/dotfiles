@@ -23,7 +23,7 @@ function remember(folder) {
 // a --model flag on the command line still counts.
 const COMMANDS = {
   claude: ["claude"],
-  copilot: ["copilot", "--model", "gpt-6.3-astra"],
+  copilot: ["copilot", "--model", "gemini-4-neon"],
   codex: ["codex"],
   antigravity: ["agy"],
 };
