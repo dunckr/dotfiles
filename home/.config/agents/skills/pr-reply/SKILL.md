@@ -11,6 +11,8 @@ Drafts only. Never post a reply, resolve a thread or request a review from this 
 
 2. For each thread, find out whether the point is already fixed. Read the current file at the line the comment points to (the thread may be marked outdated, so search for the text, do not trust the line number). Read the replies already in the thread. If a comment is not fixed, say so in the draft or leave the reply empty and tell the user, do not write a reply that claims a fix that is not there.
 
+   If a Copilot comment is only a theoretical edge case, you can push back in the draft. Not for real bugs.
+
 3. Write each reply under its block, below the `resolve:` line, with the Edit tool. Leave the `=== thread ... ===` and quoted `>` lines alone. Leave `resolve: no` unless the user asked to resolve that thread.
 
 4. Show the drafts in the chat, one block per thread, and say they are not posted.

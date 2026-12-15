@@ -27,7 +27,7 @@ need. Do not run bare `hc`: it opens a picker and attaches. Output is JSON when 
 
 ## Name every session
 
-Give every session you start a short title that says what it is doing, such as `FOC-712 factory` or
+Give every session you start a short title that says what it is doing, such as `ABC-123 factory` or
 `review: login fix`. Without one, the session is named after its git branch (`claude-session-title`), which says
 nothing about the work. The title comes from `CLAUDE_SESSION_NAME`: `space-new --title` sets it for you, and with
 `hc run` you put `env CLAUDE_SESSION_NAME="<title>"` before `claude`. It shows as the terminal title in Herdr's
@@ -42,7 +42,7 @@ repo off the latest default branch, a space named after the repo, and install an
 ~/dotfiles/bin/space-new <repo-folder> --title "<title>" --task "<first message>"
 ```
 
-- `--task` starts Claude in the space's first tab with that first message, such as `/pe:factory FOC-712`. Leave it
+- `--task` starts Claude in the space's first tab with that first message, such as `/pe:factory ABC-123`. Leave it
   off for a space with only a shell.
 - `--title` names the Claude session and the space's first tab.
 - `--argv '["codex"]'` picks another agent.
@@ -76,7 +76,7 @@ hc run --bg --name <name> --cwd <dir> --outlive-parent env CLAUDE_SESSION_NAME="
 - The new terminal's parent is this one. Herdr types notes about the child (turn ended, blocked, error, exit) into
   the parent; `--no-notify` turns that off.
 
-A slash command works as the first prompt, for example `claude "/pe:factory FOC-712"`.
+A slash command works as the first prompt, for example `claude "/pe:factory ABC-123"`.
 
 In a folder Claude Code has not seen before (a new worktree, a temp dir), it first asks whether to trust the folder and
 holds the prompt until that is answered. Herdr does not report this as blocked: `status` stays null and `hc wait` runs
