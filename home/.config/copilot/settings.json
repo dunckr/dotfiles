@@ -1,6 +1,6 @@
 {
   "enabledPlugins": {},
-  "model": "gemini-4-neon",
+  "model": "gpt-6.3-astra",
   "voice": {
     "enabled": true,
     "selectedModel": "nemotron-3.5-asr-streaming-0.6b-generic-cpu:3"
