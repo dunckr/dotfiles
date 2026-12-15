@@ -80,7 +80,7 @@ function forget(folder) {
 // a --model flag on the command line still counts.
 const COMMANDS = {
   claude: ["claude"],
-  copilot: ["copilot", "--model", "gemini-4-neon"],
+  copilot: ["copilot", "--model", "gpt-6.3-astra"],
   codex: ["codex"],
   antigravity: ["agy"],
 };
