@@ -50,6 +50,7 @@ bindCycle('Google Chrome', 'c', ['alt', 'shift'], { launch: false });
 bindLaunch('Safari', 'c', ['cmd', 'ctrl']);
 bindLaunch('Notes', 'n', ['alt', 'shift']);
 bindLaunch('Slack', 'm', ['alt', 'shift']);
+bindLaunch('Microsoft Teams', 'm', ['alt', 'ctrl']);
 bindLaunch('Spotify', 'p', ['alt', 'shift']);
 bindLaunch('Claude', 'u', ['cmd']);
 bindLaunch('ChatGPT', 'y', ['cmd']);
