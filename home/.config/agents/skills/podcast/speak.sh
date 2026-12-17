@@ -23,7 +23,13 @@ esac
 text="$(cat "$1")"
 out="$dir/podcast-$(date +%s).wav"
 
-uvx pocket-tts generate -q --text "$text" --output-path "$out" >/dev/null 2>&1
+log="$dir/pocket-tts.log"
+# tokenizers 0.22 dropped get_vocab_size, which pocket-tts still calls
+if ! uvx --with "tokenizers<0.22" pocket-tts generate -q --text "$text" --output-path "$out" >"$log" 2>&1; then
+  echo "pocket-tts failed:" >&2
+  tail -n 20 "$log" >&2
+  exit 1
+fi
 
 stop
 nohup afplay "$out" >/dev/null 2>&1 &
