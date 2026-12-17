@@ -6,7 +6,7 @@
 #   worktree-sweep [-n] [--force] [root...]
 #
 # Roots default to ~/.herdr/worktrees; add a repo's $WORKTREE_DIR (e.g.
-# ~/legend/.worktrees) to sweep that too. -n lists what it would do.
+# $WORK_DIR/.worktrees) to sweep that too. -n lists what it would do.
 # --force also removes worktrees with modified or untracked files.
 set -euo pipefail
 export PATH="/opt/homebrew/bin:$PATH"

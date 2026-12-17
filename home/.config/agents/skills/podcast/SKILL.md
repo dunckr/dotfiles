@@ -9,7 +9,7 @@ Input: a Jira key or URL, a Confluence or Google Doc link, a PR number or URL, a
 
 - **Jira**: get the issue with the Atlassian MCP (`getJiraIssue`), its comments, its parent Epic, and any linked issues' summaries. Open the Confluence pages and docs it links to and read them too.
 - **Confluence or Google Doc**: read the page, plus pages it links to when they define something the page depends on.
-- **PR**: `gh pr view` and `gh pr diff`, plus the ticket it names. For NetManagement repos, run gh with work credentials: `cd ~/legend && direnv exec . gh ...`.
+- **PR**: `gh pr view` and `gh pr diff`, plus the ticket it names. For NetManagement repos, run gh with work credentials: `cd "$WORK_DIR" && direnv exec . gh ...`.
 - **Pasted text or a file**: use it as is.
 
 Follow links one level deep only. If a link won't open, say so in the written version and carry on.

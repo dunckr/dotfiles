@@ -20,7 +20,8 @@ Delete a block, or leave its reply empty, to skip that thread.
 Quit the editor with a non-zero exit (:cq in vim) to cancel everything.
 Nothing is posted until you confirm.
 
-gh runs through `direnv exec ~/legend gh` by default (plain gh GraphQL fails here).
+gh runs through `direnv exec $WORK_DIR gh` by default when WORK_DIR is set
+(plain gh GraphQL fails here).
 Set PR_REPLY_GH to change that, for example PR_REPLY_GH=gh.
 """
 import json
@@ -31,7 +32,8 @@ import subprocess
 import sys
 
 HOME = os.path.expanduser("~")
-GH = shlex.split(os.environ.get("PR_REPLY_GH", f"direnv exec {HOME}/legend gh"))
+WORK_DIR = os.environ.get("WORK_DIR")
+GH = shlex.split(os.environ.get("PR_REPLY_GH", f"direnv exec {shlex.quote(WORK_DIR)} gh" if WORK_DIR else "gh"))
 BLOCK = re.compile(r"^=== thread (\d+)\b.*===\s*$")
 HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")
 

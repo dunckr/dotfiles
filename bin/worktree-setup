@@ -14,7 +14,7 @@
 #    Also loads the folder's direnv environment.
 # 3. Installs dependencies from whichever lockfile is present.
 # 4. Runs $WORKTREE_SETUP <main-checkout> if direnv set it, for per-project
-#    steps like codegen and builds (e.g. ~/legend/.envrc).
+#    steps like codegen and builds (e.g. $WORK_DIR/.envrc).
 # 5. With --close, closes its own Herdr tab once everything succeeds. A failed
 #    step leaves the tab open to show the error.
 set -euo pipefail

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a command with the current folder's direnv environment loaded. Herdr
 # starts agents without a shell, so direnv's shell hook never runs; without
-# this, ~/legend/.envrc (CLAUDE_CONFIG_DIR, GH_CONFIG_DIR, ...) is skipped.
+# this, $WORK_DIR/.envrc (CLAUDE_CONFIG_DIR, GH_CONFIG_DIR, ...) is skipped.
 #
 #   with-direnv <command> [args...]
 set -euo pipefail

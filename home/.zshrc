@@ -470,3 +470,6 @@ esac
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
 
 if command -v direnv >/dev/null 2>&1; then eval "$(direnv hook zsh)"; fi
+
+# Copilot CLI under $WORK_DIR uses the work account even if direnv hasn't loaded
+copilot() { "$HOME/dotfiles/bin/copilot" "$@"; }

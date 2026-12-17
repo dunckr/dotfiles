@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs Copilot CLI with the work account's home for any folder under $WORK_DIR
+# (set in ~/.zshrc.local), even when its .envrc hasn't loaded, which leaves
+# COPILOT_HOME unset and signs in as the personal account.
+set -euo pipefail
+if [[ -n "${WORK_DIR:-}" && "$PWD/" == "$WORK_DIR/"* ]]; then
+  export COPILOT_HOME="$HOME/.copilot-${WORK_DIR##*/}"
+fi
+exec /opt/homebrew/bin/copilot "$@"
