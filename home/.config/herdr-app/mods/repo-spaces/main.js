@@ -11,11 +11,12 @@
 // name or branch; a branch is lowercase, so it goes last: "stack-760" isn't one), on the site its direnv's JIRA_SITE or acli's config gives),
 // and while the PR is open, whether it's approved, its checks (failed, running or passed) and Copilot's
 // review (how many of its comments are unresolved, or under review again).
-// Click one to open it.
+// Click one to open it (in the Firefox profile its direnv's FIREFOX_PROFILE names, if any).
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { agents, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, readTextFile, home } from "herdr";
+import { openUrl } from "./browser.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -135,7 +136,6 @@ function prTarget(w, g, session) {
 // by a number ("fix-2-crash").
 const ticketIn = (s, anyCase) => (s ?? "").match(new RegExp("(?:^|[/(\\[\\s])(?!(?:feat|fix|chore|refactor|docs|test|v)-)([A-Z][A-Z0-9]+-\\d+)(?![A-Za-z0-9])", anyCase ? "i" : ""))?.[1]?.toUpperCase() ?? null;
 const siteUrl = (s) => (s ? (/^https?:\/\//.test(s) ? s : `https://${s}`).replace(/\/+$/, "") : null);
-const openUrl = (url) => exec(window()?.platform === "windows" ? "explorer" : window()?.platform === "linux" ? "xdg-open" : "open", [url]).catch(() => {});
 
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
@@ -729,7 +729,8 @@ export default class Spaces extends View {
       .text_size(11).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(tip)
       // Not a press on the row: no select, no drag.
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); openUrl(url); })
+      // In the Firefox profile the space's direnv names, if any (browser.js).
+      .on_click((_e, cx) => { cx.stop_propagation(); openUrl(url, place(w, panes()), w.machine ?? null); })
       .child(svg(icon.includes("/") ? icon : `mods/repo-spaces/${icon}.svg`).size(11).flex_none().text_color(color).when(Boolean(spin), (el) => el.spin(900)))
       .when(Boolean(text), (el) => el.child(text));
     // Checks only matter while the PR is open.

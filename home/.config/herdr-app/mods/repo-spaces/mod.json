@@ -4,5 +4,11 @@
   "cloned_from": {
     "name": "spaces",
     "version": "0.1.17"
-  }
+  },
+  "link_handlers": [
+    {
+      "kind": "url",
+      "pattern": "(?i)^https?://"
+    }
+  ]
 }
