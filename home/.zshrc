@@ -473,3 +473,6 @@ if command -v direnv >/dev/null 2>&1; then eval "$(direnv hook zsh)"; fi
 
 # Copilot CLI under $WORK_DIR uses the work account even if direnv hasn't loaded
 copilot() { "$HOME/dotfiles/bin/copilot" "$@"; }
+
+# open: web links go to the folder's Firefox profile (FIREFOX_PROFILE), for Claude Code and Copilot too
+export PATH="$HOME/dotfiles/bin/shims:$PATH"

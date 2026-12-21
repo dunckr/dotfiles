@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Opens a web link in the folder's Firefox profile when FIREFOX_PROFILE is set
+# (a work folder's .envrc sets it), so links that Claude Code and Copilot open
+# go to that profile. Anything else goes to the real open.
+if [[ $# -eq 1 && "$1" =~ ^https?:// && -n "${FIREFOX_PROFILE:-}" ]]; then
+  # A folder path (profiles made in Firefox's profile menu) or a profiles.ini name
+  if [[ "$FIREFOX_PROFILE" == /* ]]; then
+    exec /usr/bin/open -na Firefox --args --profile "$FIREFOX_PROFILE" "$1"
+  fi
+  exec /usr/bin/open -na Firefox --args -P "$FIREFOX_PROFILE" "$1"
+fi
+exec /usr/bin/open "$@"
