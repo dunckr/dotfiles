@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # SessionStart hook: name the Claude session after CLAUDE_SESSION_NAME when an
 # agent that started it set one (see the herdr skill), else the git branch.
+# A branch named after its worktree's folder (a new Herdr space's "brave-harbor")
+# says nothing, so then Claude names the session itself.
 
 cwd=$(jq -r '.cwd // empty')
 title="${CLAUDE_SESSION_NAME:-}"
-[[ -n "$title" ]] || title=$(git -C "${cwd:-.}" symbolic-ref --short -q HEAD 2>/dev/null) || exit 0
+if [[ -z "$title" ]]; then
+  title=$(git -C "${cwd:-.}" symbolic-ref --short -q HEAD 2>/dev/null) || exit 0
+  top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null)
+  [[ "$title" == "${top##*/}" ]] && exit 0
+fi
 
 jq -n --arg title "$title" \
   '{hookSpecificOutput: {hookEventName: "SessionStart", sessionTitle: $title}}'
