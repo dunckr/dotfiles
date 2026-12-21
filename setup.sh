@@ -79,6 +79,7 @@ link "$DOTFILES/home/.config/herdr-app/mods/new-space" "$HOME/.config/herdr-app/
 link "$DOTFILES/home/.config/herdr-app/mods/new-space-here" "$HOME/.config/herdr-app/mods/new-space-here"
 link "$DOTFILES/home/.config/herdr-app/mods/chrome" "$HOME/.config/herdr-app/mods/chrome"
 link "$DOTFILES/home/.config/herdr-app/mods/busy-agents" "$HOME/.config/herdr-app/mods/busy-agents"
+link "$DOTFILES/home/.config/herdr-app/mods/tabs-attached" "$HOME/.config/herdr-app/mods/tabs-attached"
 link "$DOTFILES/home/.config/herdr-app/mods/repo-spaces" "$HOME/.config/herdr-app/mods/repo-spaces"
 link "$DOTFILES/home/.config/herdr-app/mods/close" "$HOME/.config/herdr-app/mods/close"
 link "$DOTFILES/home/.config/agents/settings.json" "$HOME/.claude/settings.json"
