@@ -694,10 +694,11 @@ export default class Spaces extends View {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
+  // With a PR, its chip stands for the branch.
+  gitTail(g, tree, name, t, hasPr) {
     const raw = g.branch ?? "detached";
     const same = (a) => a.toLowerCase() === name.toLowerCase();
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
+    const branch = hasPr || same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
@@ -713,12 +714,17 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
+  // A space's PR as last asked of GitHub, or null.
+  prOf(w, g, session) {
+    const target = prTarget(w, g, session);
+    return target ? this.prs[target.key] ?? null : null;
+  }
+
   // The line under a space's name: its PR and Jira ticket, each opened by a click.
   // Null when its branch has neither.
   links(w, g, session, t) {
     if (!g) return null;
-    const target = prTarget(w, g, session);
-    const pr = target ? this.prs[target.key] ?? null : null;
+    const pr = this.prOf(w, g, session);
     const jira = this.sites[g.repo] ?? this.jira;
     // A name with no spaces is a slug like a branch ("foc-1798-branding"), so any case counts there.
     const slug = (s) => ticketIn(s, !/\s/.test(s ?? ""));
@@ -762,9 +768,15 @@ export default class Spaces extends View {
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
-    // Under its repo's header, a worktree named after the repo goes by its
-    // session's name, else its branch. Under Other, the session follows the name.
-    const label = g?.linked && g.name.toLowerCase() === w.name.toLowerCase() ? (session || g.branch || w.name) : w.name;
+    // Under its repo's header, a worktree named after the repo goes by its PR's
+    // title, else its session's name, else its branch. A session or branch that
+    // is only the worktree's folder name ("brave-harbor", Herdr's placeholder)
+    // says nothing, so it comes last. Under Other, the session follows the name.
+    const pr = g ? this.prOf(w, g, session) : null;
+    const folder = base(w.folder ?? "").toLowerCase();
+    const telling = (s) => (s && s.toLowerCase() !== folder ? s : null);
+    const label = g?.linked && g.name.toLowerCase() === w.name.toLowerCase()
+      ? (pr?.title || telling(session) || telling(g.branch) || session || g.branch || w.name) : w.name;
     const extra = other && session && session !== w.name ? session : null;
     const links = this.links(w, g, session, t);
     const p = this.programs.get(w.id);
@@ -819,7 +831,7 @@ export default class Spaces extends View {
             .child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(i + 1)))
             .when(Boolean(mark), el => el.child(div().absolute().right(-4).bottom(-4).p(1).rounded(3).bg(t.chrome).child(mark)))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
-          .child(g ? this.gitTail(g, true, label, t)
+          .child(g ? this.gitTail(g, true, label, t, Boolean(pr))
             : extra ? div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`· ${extra}`)
             : div().flex_1()),
       )
