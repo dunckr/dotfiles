@@ -11,6 +11,7 @@
 # Location: $WORKTREE_DIR/<repo>/<branch> when the repo's direnv sets it (e.g.
 # $WORK_DIR/.envrc, so that .envrc applies inside), else ~/.herdr/worktrees.
 set -euo pipefail
+source "$(dirname "$0")/worktree-lib.sh"
 export PATH="/opt/homebrew/bin:$PATH" # Herdr's PATH may lack Homebrew
 
 common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 2
@@ -26,10 +27,10 @@ root="${dir:-$HOME/.herdr/worktrees}/$repo"
 base="$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
 git -C "$main" rev-parse --verify --quiet "$base^{commit}" >/dev/null || base=main
 
-adjectives=(brave calm clever eager gentle happy keen lucky quiet swift witty bold)
-nouns=(otter falcon maple comet harbor willow ember lynx pebble heron cedar orbit)
-for _ in 1 2 3 4 5; do
-  branch="${adjectives[RANDOM % ${#adjectives[@]}]}-${nouns[RANDOM % ${#nouns[@]}]}"
+# About 9 million names, picked again until one is free.
+while :; do
+  printf -v id '%02x%02x' $((RANDOM % 256)) $((RANDOM % 256))
+  branch="${WORKTREE_ADJECTIVES[RANDOM % ${#WORKTREE_ADJECTIVES[@]}]}-${WORKTREE_NOUNS[RANDOM % ${#WORKTREE_NOUNS[@]}]}-$id"
   path="$root/$branch"
   git -C "$main" show-ref --quiet "refs/heads/$branch" && continue
   [[ -e "$path" ]] && continue
@@ -38,5 +39,3 @@ for _ in 1 2 3 4 5; do
   printf '{"folder":"%s","name":"%s","main":"%s"}\n' "$path" "$repo" "$main"
   exit 0
 done
-echo "no free branch name" >&2
-exit 1

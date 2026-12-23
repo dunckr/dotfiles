@@ -40,3 +40,24 @@ remove_from_intellij_recent_projects() {
     fi
   done
 }
+
+# worktree-new's generated branch names: <adjective>-<noun>-<4 hex digits>
+# (older ones have no digits).
+WORKTREE_ADJECTIVES=(brave calm clever eager gentle happy keen lucky quiet swift witty bold)
+WORKTREE_NOUNS=(otter falcon maple comet harbor willow ember lynx pebble heron cedar orbit)
+
+# Usage: is_placeholder_branch BRANCH
+is_placeholder_branch() {
+  local IFS='|'
+  local re="^(${WORKTREE_ADJECTIVES[*]})-(${WORKTREE_NOUNS[*]})(-[0-9a-f]{4})?$"
+  [[ "$1" =~ $re ]]
+}
+
+# Succeeds when BRANCH exists and has no commits beyond origin's default branch.
+# Usage: branch_is_empty MAIN_CHECKOUT BRANCH
+branch_is_empty() {
+  local base ahead
+  base="$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
+  ahead="$(git -C "$1" rev-list -n1 "$base..refs/heads/$2" -- 2>/dev/null)" || return 1
+  [[ -z "$ahead" ]]
+}

@@ -2,20 +2,37 @@
 # Deletes a worktree that worktree-new made, to free disk once its space is
 # closed. The chrome mod calls it when a space goes away.
 #
-#   worktree-remove [--force] <folder>
+#   worktree-remove [--force | --save] [--ignore-processes] <folder>
 #
 # Only touches linked worktrees under worktree-new's root. Uses plain
 # `git worktree remove`, which refuses if there are uncommitted or untracked
-# files (unless --force), or while a process is working in it; ignored files (node_modules,
+# files (unless --force), or while a process is working in it
+# (unless --ignore-processes, which leaves the process running); ignored files (node_modules,
 # builds) go. The branch is deleted too
-# when it has no commits beyond origin's default branch, else kept.
+# when it has no commits beyond origin's default branch, else kept. So is the
+# generated branch the worktree was made on, if the work moved to another one.
+#
+# --save commits uncommitted and untracked files to refs/worktree-saved/<name>-<time>
+# in the repo, then removes the worktree. No branch changes. It prints the ref; to
+# get the files back: git worktree add --detach <folder> <ref>
 #
 # Exits 0 when removed, 3 when skipped (not ours), 1 when git refused.
 set -euo pipefail
+source "$(dirname "$0")/worktree-lib.sh"
 export PATH="/opt/homebrew/bin:$PATH" # Herdr's PATH may lack Homebrew
 
 force=()
-if [[ "${1:-}" == -f || "${1:-}" == --force ]]; then force=(--force); shift; fi
+save=false
+check_processes=true
+while [[ "${1:-}" == -* ]]; do
+  case $1 in
+    -f | --force) force=(--force) ;;
+    --save) save=true ;;
+    --ignore-processes) check_processes=false ;;
+    *) echo "worktree-remove: unknown option $1" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 [[ -d "${1:-}" ]] || exit 3
 top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || exit 3
@@ -35,20 +52,52 @@ root="${dir:-$HOME/.herdr/worktrees}/$repo"
 # (lsof's output is captured first: grep -q quitting early would SIGPIPE it,
 # and pipefail would then read a match as no match.)
 busy() { grep -qE "^n$top(/|$)" <<<"$(lsof -a -d cwd -Fn 2>/dev/null)"; }
-for _ in 1 2 3 4 5; do busy || break; sleep 1; done
-if busy; then
-  echo "a running process is in $top" >&2
-  exit 1
+if $check_processes; then
+  for _ in 1 2 3 4 5; do busy || break; sleep 1; done
+  if busy; then
+    echo "a running process is in $top" >&2
+    exit 1
+  fi
 fi
 
 branch="$(git -C "$top" branch --show-current)"
+
+# Uses a copy of the index, so a failure leaves the worktree as it was.
+save_work() {
+  local index tree commit ref
+  index="$(mktemp -d)/index" || return 1
+  cp "$(git -C "$top" rev-parse --path-format=absolute --git-path index)" "$index" || return 1
+  GIT_INDEX_FILE="$index" git -C "$top" -c advice.addEmbeddedRepo=false add -A 2>/dev/null || return 1
+  # Git stores only a pointer to a repo inside the worktree, not its files.
+  if GIT_INDEX_FILE="$index" git -C "$top" ls-files -s | grep '^160000 ' >/dev/null; then
+    echo "it has another git repo inside" >&2
+    return 1
+  fi
+  tree="$(GIT_INDEX_FILE="$index" git -C "$top" write-tree)" || return 1
+  rm -rf "$(dirname "$index")"
+  commit="$(git -C "$top" commit-tree "$tree" -p HEAD -m "uncommitted work from $top (${branch:-no branch})")" || return 1
+  ref="refs/worktree-saved/$(basename "$top")-$(date +%Y%m%d-%H%M%S)"
+  git -C "$main" update-ref "$ref" "$commit" "" || return 1
+  echo "saved uncommitted work to $ref"
+}
+
+if $save; then
+  changes="$(git -C "$top" status --porcelain --untracked-files=all)" || exit 1
+  # Commits made on no branch would be lost too.
+  if [[ -n "$changes" || (-z "$branch" && -z "$(git -C "$main" for-each-ref --count=1 --contains "$(git -C "$top" rev-parse HEAD)")") ]]; then
+    save_work || { echo "couldn't save the uncommitted work in $top" >&2; exit 1; }
+    force=(--force)
+  fi
+fi
 git -C "$main" worktree remove ${force[@]+"${force[@]}"} "$top" || exit 1
 
-if [[ -n "$branch" ]]; then
-  base="$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
-  if git -C "$main" rev-parse --verify --quiet "$base" >/dev/null &&
-    [[ -z "$(git -C "$main" rev-list -n1 "$base..$branch" 2>/dev/null)" ]]; then
-    git -C "$main" branch -D --quiet "$branch"
-  fi
+if [[ -n "$branch" ]] && branch_is_empty "$main" "$branch"; then
+  git -C "$main" branch -D --quiet "$branch"
+fi
+# The branch it was made on, named after the folder, is left behind when the
+# work moves to another branch. Git refuses if it's checked out elsewhere.
+made="$(basename "$top")"
+if [[ "$made" != "$branch" ]] && is_placeholder_branch "$made" && branch_is_empty "$main" "$made"; then
+  git -C "$main" branch -D --quiet "$made" || true
 fi
 echo "removed $top"

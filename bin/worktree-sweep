@@ -1,36 +1,47 @@
 #!/usr/bin/env bash
 # Removes every worktree under the given roots that no live Herdr terminal is
-# in, through worktree-remove (so only clean ones made by worktree-new go).
+# in, through worktree-remove (so only ones made by worktree-new go).
+# A process started outside Herdr doesn't keep one: background daemons hold on to
+# the folder they were started in.
 # For worktrees left behind by spaces closed before the chrome mod cleaned up.
+# Then, in each repo that had a worktree there, deletes worktree-new's generated
+# branches that have no commits of their own and no worktree.
 #
 #   worktree-sweep [-n] [--force] [root...]
 #
-# Roots default to ~/.herdr/worktrees; add a repo's $WORKTREE_DIR (e.g.
-# $WORK_DIR/.worktrees) to sweep that too. -n lists what it would do.
-# --force also removes worktrees with modified or untracked files.
+# Roots default to ~/.herdr/worktrees and, when $WORK_DIR is set,
+# $WORK_DIR/.worktrees. -n lists what it would do.
+# Uncommitted work is saved to a git ref first (see worktree-remove --save);
+# --force throws it away instead.
 set -euo pipefail
+source "$(dirname "$0")/worktree-lib.sh"
 export PATH="/opt/homebrew/bin:$PATH"
 
 dry=false
-force=()
+keep=(--save)
 while [[ "${1:-}" == -* ]]; do
   case $1 in
     -n) dry=true ;;
-    -f | --force) force=(--force) ;;
+    -f | --force) keep=(--force) ;;
     *) echo "worktree-sweep: unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
-(($#)) || set -- "$HOME/.herdr/worktrees"
+(($#)) || set -- "$HOME/.herdr/worktrees" ${WORK_DIR:+"$WORK_DIR/.worktrees"}
 
 open="$(hc ls --json | jq -r '.terminals[] | select(.state == "live") | .cwd // empty')"
 [[ -n "$open" ]] || { echo "worktree-sweep: hc lists no live terminals, stopping" >&2; exit 1; }
 
 before="$(df -k "$HOME" | awk 'NR==2 {print $4}')"
+mains=""
 for root in "$@"; do
   for wt in "$root"/*/*/; do
     wt="${wt%/}"
     [[ -e "$wt/.git" ]] || continue
+    # Noted before the worktree goes, as it's what leads back to the repo.
+    if common="$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+      mains+="${common%/.git}"$'\n'
+    fi
     if grep -qxF -e "$wt" <<<"$open" || grep -qF -e "$wt/" <<<"$open"; then
       echo "open     $wt"
       continue
@@ -40,12 +51,32 @@ for root in "$@"; do
       continue
     fi
     code=0
-    out="$("$(dirname "$0")/worktree-remove" ${force[@]+"${force[@]}"} "$wt" 2>&1)" || code=$?
+    out="$("$(dirname "$0")/worktree-remove" --ignore-processes "${keep[@]}" "$wt" 2>&1)" || code=$?
     case $code in
-      0) echo "removed  $wt" ;;
+      0)
+        echo "removed  $wt"
+        grep '^saved ' <<<"$out" | sed 's/^/         /' || true
+        ;;
       3) echo "not ours $wt" ;;
       *) echo "kept     $wt (${out##*$'\n'})" ;;
     esac
   done
 done
+
+while IFS= read -r main; do
+  [[ -n "$main" ]] || continue
+  # Branches in use: checked out in a worktree, or the one its folder is named after.
+  used="$(git -C "$main" worktree list --porcelain |
+    sed -n -e 's#^branch refs/heads/##p' -e 's#^worktree .*/##p')"
+  count=0
+  while IFS= read -r branch; do
+    is_placeholder_branch "$branch" || continue
+    grep -qxF -e "$branch" <<<"$used" && continue
+    branch_is_empty "$main" "$branch" || continue
+    $dry || git -C "$main" branch -D --quiet "$branch" || continue
+    count=$((count + 1))
+  done < <(git -C "$main" for-each-ref --format='%(refname:lstrip=2)' refs/heads)
+  ((count == 0)) || echo "$($dry && echo would || echo removed) $count unused branches in $main"
+done < <(sort -u <<<"$mains")
+
 $dry || echo "freed $(((($(df -k "$HOME" | awk 'NR==2 {print $4}') - before)) / 1024)) MB"
