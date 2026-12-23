@@ -3,8 +3,9 @@
 // under a header per repo, grouped by machine when more than one is known.
 // Repos are sorted by folder, with a line between parent folders (all of
 // ~/work together, say). After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here;
-// an agent other than Claude shows as a small icon on the number's corner, as it does there. Click to
+// its first terminal is in now, only where unusual: branch, ahead/behind.
+// A spinner on the number's corner shows an agent is working there; other agent states are only in the agents list.
+// An agent other than Claude shows as a small icon on the number's corner, as it does there. Click to
 // switch, right-click for its menu, drag to reorder within a repo.
 // Under a space's name, when it has them: its GitHub PR (from gh, by a "PR 123"
 // in its name, its branch or its commit) and its Jira ticket (from the PR title,
@@ -188,6 +189,8 @@ export function glyph(status) {
 export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
+
+const spinner = (t, size) => svg("mods/workspace-chrome/spinner.svg").size(size).flex_none().text_color(t.working).spin(900);
 
 export default class Spaces extends View {
   init(_props, cx) {
@@ -829,7 +832,8 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree, el => el.child(div().relative().flex_none()
             .child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(String(i + 1)))
-            .when(Boolean(mark), el => el.child(div().absolute().right(-4).bottom(-4).p(1).rounded(3).bg(t.chrome).child(mark)))))
+            .when(Boolean(mark), el => el.child(div().absolute().right(-4).bottom(-4).p(1).rounded(3).bg(t.chrome).child(mark)))
+            .when(this.working.has(w.id), el => el.child(div().absolute().right(-5).top(-5).p(1).rounded(6).bg(t.chrome).child(spinner(t, 10))))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(label))
           .child(g ? this.gitTail(g, true, label, t, Boolean(pr))
             : extra ? div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(`· ${extra}`)
@@ -851,7 +855,8 @@ export default class Spaces extends View {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(this.working.has(w.id) ? div().absolute().right(1).top(3).child(spinner(t, 9))
+        : div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   render() {
@@ -869,9 +874,11 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
-    // Each space's first agent other than Claude, read once for all rows.
+    // Each space's first agent other than Claude, and the spaces with an agent working, read once for all rows.
     this.programs = new Map();
+    this.working = new Set();
     for (const a of agents()) {
+      if (a.status === "working") this.working.add(a.space);
       const p = withOwnIcon(a.program);
       if (p?.icon && !/claude/i.test(`${p.key ?? ""} ${p.name ?? ""}`) && !this.programs.has(a.space)) this.programs.set(a.space, p);
     }
