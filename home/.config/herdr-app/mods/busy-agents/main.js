@@ -61,6 +61,9 @@ function title(tab, l) {
   const telling = live && live !== (l?.terminal ?? l?.address) && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== l?.program?.key;
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
+// Out of quota ("Individual quota reached. ... Resets in 3h57m17s."): only time fixes
+// it, so it counts as idle, not as needing you.
+const outOfQuota = (term) => term?.report?.state === "error" && /\bquota reached\b/i.test(term.report.msg ?? "");
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked. It's never done: it reports to its parent, and the parent's done is the news.
@@ -68,6 +71,7 @@ const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 const kidStatus = (k, listed) => {
   if (listed.has(k.address)) return listed.get(k.address);
   const s = k.status;
+  if (outOfQuota(k)) return "idle";
   return s === "error" ? "blocked" : s === "done" ? "idle" : s;
 };
 const SORTS = [
@@ -302,9 +306,10 @@ export default class Agents extends View {
     if (props()?.sortMenu) return this.sortMenu(t);
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
-    this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    const waiting = new Set(all.filter(outOfQuota).map((k) => k.address));
+    let list = agents().map((a) => (a.status === "blocked" && waiting.has(a.address) ? { ...a, status: "idle" } : a));
+    this.listed = new Map(list.map((a) => [a.address, a.status]));
     this.migratePins(all);
     const shown = focused()?.agent;
     const now = Date.now();
